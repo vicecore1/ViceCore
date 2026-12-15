@@ -1,6 +1,6 @@
-# ViceCore — GTA VI PC Runtime & Launcher (`v1.2.0`)
+# ViceCore — PC Runtime & Launcher (`v1.2.0`)
 
-An open-source (`GPL-3.0-or-later`) Windows x64 DirectX 12 compatibility runtime and interactive launcher for running your own legally dumped **GTA VI** Xbox Series X|S console files on Windows 10/11 PCs with Hardware DXR 1.1.
+An open-source (`GPL-3.0-or-later`) Windows x64 DirectX 12 (`d3d12_xs` → `d3d12`, `xgameruntime` HLE) GDK compatibility layer and interactive launcher for running your own legally dumped **GTA VI** Xbox Series X|S console files on Windows 10/11 PCs with Hardware DXR 1.1.
 
 > **Legal Notice:** This repository and its releases contain **zero copyrighted game files, assets, keys, or binaries**. You must supply your own Xbox Series dump containing `MicrosoftGame.Config`.
 
