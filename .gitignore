@@ -1,0 +1,12 @@
+/target/
+*.exe
+*.dll
+*.pdb
+*.log
+*.zip
+*.7z
+vicecore.ini
+jaxe.ini
+cache/
+data/
+logs/
