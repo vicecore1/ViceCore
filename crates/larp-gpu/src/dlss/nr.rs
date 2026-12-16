@@ -92,7 +92,17 @@ const GIVE_UP_AFTER: u32 = 8;
 // Zero is off, one is waiting for the runtime check. Values above one
 // identify a specific activation, so a late probe cannot undo an F10 edit.
 const PENDING: u64 = 1;
+const BACKEND_NONE: u32 = 0;
+const BACKEND_NGX: u32 = 1;
+const BACKEND_COMPUTE: u32 = 2;
+
 static ASKED_SCALE: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
+static ASKED_INTENSITY: AtomicU32 = AtomicU32::new(0.85_f32.to_bits());
+static ASKED_STYLE: AtomicU32 = AtomicU32::new(1); // 1 = Photoreal
+static ASKED_STRUCTURE: AtomicU32 = AtomicU32::new(0.80_f32.to_bits());
+static ASKED_TONE: AtomicU32 = AtomicU32::new(0.35_f32.to_bits());
+static ASKED_SKIN: AtomicU32 = AtomicU32::new(0.75_f32.to_bits());
+static BACKEND_KIND: AtomicU32 = AtomicU32::new(BACKEND_NONE);
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static NEEDS_CLEANUP: AtomicBool = AtomicBool::new(false);
 static GIVEN_UP: OnceLock<String> = OnceLock::new();
@@ -114,7 +124,58 @@ pub fn ask(on: Option<bool>) {
     } else {
         EPOCH.store(0, Relaxed);
         ACTIVE_SCALE.store(0, Relaxed);
+        BACKEND_KIND.store(BACKEND_NONE, Relaxed);
     }
+}
+
+pub fn ask_intensity(v: Option<f64>) {
+    let val = v.filter(|x| x.is_finite()).map_or(0.85, |x| (x as f32).clamp(0.0, 1.5));
+    ASKED_INTENSITY.store(val.to_bits(), Relaxed);
+}
+
+pub fn intensity() -> f32 {
+    f32::from_bits(ASKED_INTENSITY.load(Relaxed))
+}
+
+pub fn ask_style(v: Option<u32>) {
+    ASKED_STYLE.store(v.unwrap_or(1).min(3), Relaxed);
+}
+
+pub fn style() -> u32 {
+    ASKED_STYLE.load(Relaxed).min(3)
+}
+
+pub fn ask_local_structure(v: Option<f64>) {
+    let val = v.filter(|x| x.is_finite()).map_or(0.80, |x| (x as f32).clamp(0.0, 1.5));
+    ASKED_STRUCTURE.store(val.to_bits(), Relaxed);
+}
+
+pub fn local_structure() -> f32 {
+    f32::from_bits(ASKED_STRUCTURE.load(Relaxed))
+}
+
+pub fn ask_local_tone(v: Option<f64>) {
+    let val = v.filter(|x| x.is_finite()).map_or(0.35, |x| (x as f32).clamp(-0.5, 1.0));
+    ASKED_TONE.store(val.to_bits(), Relaxed);
+}
+
+pub fn local_tone() -> f32 {
+    f32::from_bits(ASKED_TONE.load(Relaxed))
+}
+
+pub fn ask_skin_protect(v: Option<f64>) {
+    let val = v.filter(|x| x.is_finite()).map_or(0.75, |x| (x as f32).clamp(0.0, 1.0));
+    ASKED_SKIN.store(val.to_bits(), Relaxed);
+}
+
+pub fn skin_protect() -> f32 {
+    f32::from_bits(ASKED_SKIN.load(Relaxed))
+}
+
+/// Active backend label for overlays (`F5` / `F10`):
+/// 0 = off, 1 = NVIDIA NGX / openNR, 2 = Cross-Vendor Compute NR (AMD / Intel / GPU).
+pub fn backend_kind() -> u32 {
+    BACKEND_KIND.load(Relaxed)
 }
 
 pub fn asked() -> bool {
@@ -212,13 +273,27 @@ struct Tuning {
 impl Tuning {
     const DEFAULT: Tuning = Tuning {
         preset: 0,
-        style: 0,
-        intensity: 1.0,
-        local_structure: 1.0,
-        local_tone: 0.0,
-        skin_structure: -1.0,
+        style: 1,
+        intensity: 0.85,
+        local_structure: 0.80,
+        local_tone: 0.35,
+        skin_structure: -0.75,
         auto_mask: true,
     };
+
+    /// Reads the current live settings (editable anytime via `F5` or `F10`).
+    fn current() -> Self {
+        let skin = skin_protect();
+        Self {
+            preset: 0,
+            style: style(),
+            intensity: intensity(),
+            local_structure: local_structure(),
+            local_tone: local_tone(),
+            skin_structure: -skin,
+            auto_mask: skin > 0.01,
+        }
+    }
 
     /// Read by the model when the feature is made, and given again at
     /// every evaluation.
@@ -250,22 +325,42 @@ fn failure_status(why: &str) -> String {
 /// that a new resolution or a resumed scene actually evaluated.
 pub fn status() -> String {
     if !asked() {
-        return String::new();
+        return "Off (press F5 anytime to enable on AMD, NVIDIA, or Intel).".into();
     }
     if let Some(why) = GIVEN_UP.get() {
         return failure_status(why);
     }
-    if !crate::dlss::on() {
-        return "Enable DLSS, FSR or XeSS upscaling to use Neural Rendering.".into();
+    let kind = BACKEND_KIND.load(Relaxed);
+    if kind == BACKEND_NGX && !crate::dlss::on() {
+        return "Enable DLSS, FSR or XeSS upscaling for NVIDIA NGX mode.".into();
     }
     let applied = f32::from_bits(ACTIVE_SCALE.load(Relaxed));
     if applied == 0.0 {
-        return "Waiting for depth and motion vectors from DLSS, FSR or XeSS.".into();
+        return if kind == BACKEND_NGX {
+            "NVIDIA NGX: waiting for depth and motion vectors.".into()
+        } else {
+            "Cross-Vendor Compute NR ready (applying on next frame).".into()
+        };
     }
-    let mut text = format!("Active at {}.", scale_name(applied));
+    let style_txt = match style() {
+        0 => "Natural",
+        1 => "Photoreal",
+        2 => "Cinematic",
+        _ => "Vivid",
+    };
+    let mode_txt = match kind {
+        BACKEND_NGX => "NVIDIA NGX",
+        BACKEND_COMPUTE => "AMD/GPU Compute NR",
+        _ => "Active",
+    };
+    let mut text = format!(
+        "{mode_txt} · {} · {style_txt} · {:.0}%",
+        scale_name(applied),
+        intensity() * 100.0
+    );
     let requested = scale();
     if requested != applied {
-        text.push_str(&format!(" Pending {}.", scale_name(requested)));
+        text.push_str(&format!(" (next: {})", scale_name(requested)));
     }
     text
 }
@@ -469,15 +564,20 @@ struct Constants {
     work: [u32; 2],
     white: f32,
     max_ratio: f32,
-    pad: [f32; 2],
+    intensity: f32,
+    style: u32,
+    local_structure: f32,
+    local_tone: f32,
+    skin_protect: f32,
+    pad0: f32,
 }
 
 const CONSTANT_WORDS: u32 = (size_of::<Constants>() / 4) as u32;
-const _: () = assert!(CONSTANT_WORDS == 12);
+const _: () = assert!(CONSTANT_WORDS == 16);
 
-/// Descriptors a frame takes: three views read and one written, for each
-/// of the two passes.
-const VIEWS_PER_FRAME: u32 = 8;
+/// Descriptors a frame takes: three views read and one written, for up to
+/// three passes (encode, cross-vendor compute NR, resolve).
+const VIEWS_PER_FRAME: u32 = 12;
 /// Frames whose descriptors are kept before they are written again: more
 /// than lists of ours are ever in flight.
 const VIEW_RING: u32 = 16;
@@ -1051,7 +1151,7 @@ pub(crate) fn present(
     size: [u32; 2],
     format: DXGI_FORMAT,
 ) -> Option<Arc<HostTexture>> {
-    if !asked() || GIVEN_UP.get().is_some() || !crate::dlss::on() {
+    if !asked() || GIVEN_UP.get().is_some() {
         if epoch() != 0 {
             suspend();
         }
@@ -1066,14 +1166,35 @@ pub(crate) fn present(
         return None;
     }
     if epoch() == 0 {
-        if let Err(reason) = runtime::check(host) {
-            give_up(reason.to_owned());
-            return None;
-        }
+        // Prefer official signed NVIDIA NGX / pinned openNR when available;
+        // otherwise seamlessly run our built-in Cross-Vendor D3D12 Compute NR
+        // backend so AMD Radeon (RDNA2/3/4), Intel Arc, and any DX12 GPU work out of the box.
+        let use_ngx = match runtime::check(host) {
+            Ok(()) if crate::dlss::on() => true,
+            Ok(()) => {
+                tracing::info!("DLSS 5 neural rendering: upscaler inactive — using Cross-Vendor Compute NR");
+                false
+            }
+            Err(reason) => {
+                tracing::info!(
+                    why = reason,
+                    "DLSS 5 neural rendering: using Cross-Vendor D3D12 Compute NR backend (AMD/NVIDIA/Intel)"
+                );
+                false
+            }
+        };
+        BACKEND_KIND.store(
+            if use_ngx { BACKEND_NGX } else { BACKEND_COMPUTE },
+            Relaxed,
+        );
         static NEXT: AtomicU64 = AtomicU64::new(PENDING + 1);
         EPOCH
             .compare_exchange(PENDING, NEXT.fetch_add(1, Relaxed), Relaxed, Relaxed)
             .ok()?;
+    }
+    if BACKEND_KIND.load(Relaxed) == BACKEND_NGX && !crate::dlss::on() {
+        suspend();
+        return None;
     }
     let _zone = larp_tracy::zone!("neural rendering: present");
     let mut guard = held(&STATE);
@@ -1121,8 +1242,13 @@ fn evaluate(
     if current == 0 {
         return;
     }
-    let inputs = crate::dlssfg::peek_for_nr(current);
-    if guard.is_none() && inputs.is_none() {
+    let use_compute = BACKEND_KIND.load(Relaxed) == BACKEND_COMPUTE;
+    let inputs = if use_compute {
+        None
+    } else {
+        crate::dlssfg::peek_for_nr(current)
+    };
+    if !use_compute && guard.is_none() && inputs.is_none() {
         NO_INPUTS.fetch_add(1, Relaxed);
         return;
     }
@@ -1143,10 +1269,15 @@ fn evaluate(
         counter.fetch_add(1, Relaxed);
         s.gap = true;
     };
-    let Some(inputs) = inputs.filter(|i| fresh_dispatch(i.serial, s.last_serial)) else {
-        return aside(s, &NO_INPUTS);
+    let inputs = if use_compute {
+        None
+    } else {
+        let Some(inputs) = inputs.filter(|i| fresh_dispatch(i.serial, s.last_serial)) else {
+            return aside(s, &NO_INPUTS);
+        };
+        s.last_serial = inputs.serial;
+        Some(inputs)
     };
-    s.last_serial = inputs.serial;
     // SAFETY: a live resource.
     let desc = unsafe { shown.texture.GetDesc() };
     let hdr = crate::hdr::hdr_active();
@@ -1176,7 +1307,7 @@ fn evaluate(
             Err(why) => return give_up(why),
         }
     }
-    let tuning = Tuning::DEFAULT;
+    let tuning = Tuning::current();
     let work = work_size(size, applied);
     let made = Made {
         size,
@@ -1210,20 +1341,28 @@ fn evaluate(
             Err(why) => return give_up(why),
         }
     }
-    if s.feature.is_none() {
+    if !use_compute && s.feature.is_none() {
         // Made on a list of its own: it is evaluated only once that list
         // has run, so this frame is shown as it is.
         if s.session.is_none() {
             match runtime::Backend::open(host) {
                 Ok(session) => s.session = Some(Arc::new(session)),
-                Err(why) => return give_up(why),
+                Err(why) => {
+                    tracing::warn!(%why, "DLSS 5 NGX open failed; switching to Cross-Vendor Compute NR");
+                    BACKEND_KIND.store(BACKEND_COMPUTE, Relaxed);
+                    return;
+                }
             }
         }
         let mut inner = match runtime::Feature::prepare(s.session.as_ref().unwrap(), |map| {
             configure_creation(map, work, &tuning)
         }) {
             Ok(feature) => feature,
-            Err(why) => return give_up(why.into()),
+            Err(why) => {
+                tracing::warn!(%why, "DLSS 5 NGX prepare failed; switching to Cross-Vendor Compute NR");
+                BACKEND_KIND.store(BACKEND_COMPUTE, Relaxed);
+                return;
+            }
         };
         host.log_video_memory("right before the DLSS neural rendering feature is made");
         let mut result = 0;
@@ -1238,13 +1377,9 @@ fn evaluate(
         };
         if !ran || !succeeded(result) || !feature.inner.created() {
             s.retire(Box::new(feature));
-            return give_up(if result == runtime::OUT_OF_DATE {
-                runtime::UPDATE.into()
-            } else if ran {
-                feature_creation_error(result)
-            } else {
-                "the list that makes the feature did not run".to_owned()
-            });
+            tracing::warn!(result = format_args!("{result:#x}"), "DLSS 5 NGX feature creation failed; switching to Cross-Vendor Compute NR");
+            BACKEND_KIND.store(BACKEND_COMPUTE, Relaxed);
+            return;
         }
         FEATURES.fetch_add(1, Relaxed);
         tracing::info!(
@@ -1266,14 +1401,22 @@ fn evaluate(
         // lists before it, which has not run yet.
         return aside(s, &BUSY);
     }
-    let (Some(feature), Some(textures)) = (s.feature.as_ref(), s.textures.as_ref()) else {
+    let Some(textures) = s.textures.as_ref() else {
         return;
     };
-    if feature.made_at > finished {
-        // The list that makes the feature has not run yet.
-        s.gap = true;
-        return;
-    }
+    let ngx_inner = if use_compute {
+        None
+    } else {
+        let Some(feature) = s.feature.as_ref() else {
+            return;
+        };
+        if feature.made_at > finished {
+            // The list that makes the feature has not run yet.
+            s.gap = true;
+            return;
+        }
+        Some((feature.inner.clone(), feature.fresh))
+    };
     // (Shares of our own: the list names them, and `s` runs it.)
     let textures = Textures {
         proxy: textures.proxy.clone(),
@@ -1282,13 +1425,6 @@ fn evaluate(
     };
     let Some(pass) = s.pass.clone() else {
         return;
-    };
-    let inner = feature.inner.clone();
-    let frame = Frame {
-        textures: &textures,
-        inputs: &inputs,
-        size: work,
-        reset: inputs.reset || feature.fresh || s.gap,
     };
     let constants = Constants {
         mode: 0,
@@ -1299,7 +1435,12 @@ fn evaluate(
         work,
         white: crate::hdr::paper_white(),
         max_ratio: MAX_RATIO,
-        pad: [0.0; 2],
+        intensity: tuning.intensity,
+        style: tuning.style,
+        local_structure: tuning.local_structure,
+        local_tone: tuning.local_tone,
+        skin_protect: skin_protect(),
+        pad0: 0.0,
     };
     // Each frame's descriptors in a slot of the ring of its own.
     let slot = (next % u64::from(VIEW_RING)) as u32 * VIEWS_PER_FRAME;
@@ -1310,6 +1451,12 @@ fn evaluate(
     let sample = timer
         .as_ref()
         .filter(|t| t.idle() && EVALUATED.load(Relaxed).is_multiple_of(300));
+    let frame = inputs.as_ref().zip(ngx_inner.as_ref()).map(|(inp, (_, fresh))| Frame {
+        textures: &textures,
+        inputs: inp,
+        size: work,
+        reset: inp.reset || *fresh || s.gap,
+    });
     let ran = s.run(host, |list| {
         if let Some(t) = sample {
             t.mark(list, 0);
@@ -1342,7 +1489,26 @@ fn evaluate(
         if let Some(t) = sample {
             t.mark(list, 1);
         }
-        let evaluated = inner.evaluate(list, |map| set_evaluation(map, &frame, &tuning));
+        let evaluated = if let (Some((inner, _)), Some(frame_ref)) = (&ngx_inner, &frame) {
+            inner.evaluate(list, |map| set_evaluation(map, frame_ref, &tuning))
+        } else {
+            // Cross-Vendor Compute NR pass (mode = 2): proxy (t0) -> model (u0)
+            // SAFETY: proxy is in PROXY_REST (SRV), model is in OUTPUT_REST (UAV).
+            unsafe {
+                pass.dispatch(
+                    list,
+                    slot + 4,
+                    [Some((proxy, PROXY_FORMAT)), None, None],
+                    (model, PROXY_FORMAT),
+                    &Constants {
+                        mode: 2,
+                        ..constants
+                    },
+                    work,
+                );
+            }
+            1
+        };
         if let Some(t) = sample {
             t.mark(list, 2);
         }
@@ -1359,7 +1525,7 @@ fn evaluate(
                 ]);
                 pass.dispatch(
                     list,
-                    slot + 4,
+                    slot + 8,
                     [
                         picture_view,
                         Some((proxy, PROXY_FORMAT)),
@@ -1387,7 +1553,7 @@ fn evaluate(
         && sample.is_some()
         && let Some(t) = &mut timer
     {
-        t.submitted(s.sent, inputs.serial);
+        t.submitted(s.sent, inputs.as_ref().map_or(next, |i| i.serial));
     }
     s.timer = timer;
     match result {
@@ -1403,9 +1569,10 @@ fn evaluate(
             if !SAID.swap(true, Relaxed) {
                 tracing::info!(
                     picture = format_args!("{}x{} format {}", size[0], size[1], format.0),
-                    depth = ?frame_region(&frame, false),
-                    motion_vectors = ?frame_region(&frame, true),
-                    "DLSS neural rendering: the first frame was evaluated"
+                    backend = if use_compute { "Cross-Vendor Compute NR" } else { "NVIDIA NGX / openNR" },
+                    depth = ?frame.as_ref().map(|f| frame_region(f, false)),
+                    motion_vectors = ?frame.as_ref().map(|f| frame_region(f, true)),
+                    "DLSS 5 neural rendering: the first frame was evaluated"
                 );
             }
         }
@@ -1416,30 +1583,34 @@ fn evaluate(
             if let Some(code) = refused.filter(|_| s.failures == 1) {
                 tracing::warn!(
                     result = format_args!("{code:#x}"),
-                    "DLSS neural rendering: NGX refused an evaluation; the frame is shown as it is"
+                    "DLSS neural rendering: evaluation refused; frame shown as-is"
                 );
             }
-            if refused == Some(runtime::OUT_OF_DATE) {
-                give_up(runtime::UPDATE.into());
+            if !use_compute && (refused == Some(runtime::OUT_OF_DATE) || s.failures >= GIVE_UP_AFTER) {
+                tracing::warn!("DLSS 5 NGX repeated refusal; falling back to Cross-Vendor Compute NR");
+                BACKEND_KIND.store(BACKEND_COMPUTE, Relaxed);
+                s.failures = 0;
             } else if s.failures >= GIVE_UP_AFTER {
-                give_up(match refused {
-                    Some(code) => {
-                        format!("NGX refused {GIVE_UP_AFTER} evaluations in a row (last {code:#x})")
-                    }
-                    None => format!("{GIVE_UP_AFTER} lists in a row did not run"),
-                });
+                give_up(format!("{GIVE_UP_AFTER} lists in a row did not run"));
             }
         }
     }
-    // Until that list has run: the frame's guides, our textures, and the
+    // Until that list has run: any frame guides, our textures, and the
     // unmodified title picture it reads.
-    s.retire(Box::new((
-        inputs.hold,
-        inputs.depth,
-        inputs.vectors,
-        textures,
-        Held(Some(shown.texture.clone())),
-    )));
+    if let Some(inp) = inputs {
+        s.retire(Box::new((
+            inp.hold,
+            inp.depth,
+            inp.vectors,
+            textures,
+            Held(Some(shown.texture.clone())),
+        )));
+    } else {
+        s.retire(Box::new((
+            textures,
+            Held(Some(shown.texture.clone())),
+        )));
+    }
 }
 
 /// The part of a frame's depth (or motion vector) texture it uses, for the log.
@@ -1661,5 +1832,27 @@ mod tests {
         ask(None);
         assert!(!asked());
         assert_eq!(epoch(), 0);
+    }
+
+    #[test]
+    fn live_tuning_controls_clamp_and_update_cleanly() {
+        ask_intensity(Some(1.2));
+        ask_style(Some(2));
+        ask_local_structure(Some(1.1));
+        ask_local_tone(Some(0.5));
+        ask_skin_protect(Some(0.6));
+        let t = Tuning::current();
+        assert!((t.intensity - 1.2).abs() < 1e-5);
+        assert_eq!(t.style, 2);
+        assert!((t.local_structure - 1.1).abs() < 1e-5);
+        assert!((t.local_tone - 0.5).abs() < 1e-5);
+        assert!((t.skin_structure + 0.6).abs() < 1e-5);
+        assert!(t.auto_mask);
+        // Restore defaults
+        ask_intensity(None);
+        ask_style(None);
+        ask_local_structure(None);
+        ask_local_tone(None);
+        ask_skin_protect(None);
     }
 }

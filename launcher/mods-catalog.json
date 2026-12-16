@@ -1,27 +1,7 @@
 {
-    "updated": "2026-12-15",
+    "updated": "2026-12-16",
     "source": "PortWatch VI Live Sync",
     "mods": [
-        {
-            "id": "dlss5-neural-rendering",
-            "name": "DLSS 5 Neural Rendering (All RTX)",
-            "name_ar": "التصيير العصبي الفائق (الجيل الخامس)",
-            "name_en": "DLSS 5 Neural Rendering (All RTX)",
-            "category": "graphics",
-            "compat": "builtin",
-            "repo": "",
-            "license": "Built-in Engine",
-            "tag": "v310.9.16",
-            "asset_name": "",
-            "download_url": "",
-            "release_url": "https://www.nvidia.com/en-us/geforce/technologies/dlss/",
-            "type_ar": "تصيير عصبي مدمج",
-            "type_en": "Built-in Neural Rendering",
-            "desc_ar": "تقنية التصيير العصبي من الجيل الخامس مدمجة مباشرة في المحرك: تعمل على بطاقات إنفيديا الجيل 50 رسمياً وبطاقات 20 و30 و40 عبر وضع التوافق دون تعطيل بطاقات إيه إم دي أو إنتل.",
-            "desc_en": "Built-in DLSS 5 Neural Rendering pipeline: supports RTX 50 via signed NVIDIA NGX and RTX 20/30/40 via bin\\dlss-nr-compat\\, with safe automatic fallback on non-RTX GPUs.",
-            "how_ar": "مدمجة جاهزة داخل المشغّل — اضغط «تثبيت المود المحدد» لتفعيلها فوراً في الإعدادات، أو تحكّم بها مباشرة أثناء اللعب من قائمة الإعدادات.",
-            "how_en": "Already built into the runtime — click Install to enable it in Settings immediately, or adjust resolution scale (100% / 75% / 50%) live in the F10 Picture tab."
-        },
         {
             "id": "dlssg-for-sm86",
             "name": "dlssg_for_sm86 (RTX 20/30 Frame Gen)",
@@ -59,8 +39,8 @@
             "type_en": "Upscaler & FG Bridge",
             "desc_ar": "جسر رسوميات متقدّم يتيح التبديل الحر بين محركات رفع الدقة وتوليد الإطارات على مختلف البطاقات، مع قائمة تحكم داخلية متقدمة أثناء اللعب.",
             "desc_en": "Universal graphics bridge that swaps and combines DLSS, FSR, and XeSS upscaling & Frame Generation across AMD, NVIDIA, and Intel GPUs with an Insert overlay.",
-            "how_ar": "ثبّته بضغطة زر هنا ثم فعّل خيار «جسر ترقية وتوليد الإطارات» من صفحة الإعدادات ليتم تحميله تلقائياً قبل بدء اللعبة.",
-            "how_en": "Click Install to extract into mods\\tools\\optiscaler, then toggle 'OptiScaler Bridge' in Settings to load automatically pre-D3D12."
+            "how_ar": "ثبّته هنا ثم فعّل خيار جسر الترقية في الإعدادات — يعمل بمفتاحه الأصلي (Insert) داخل اللعبة دون أي تعديل على ملفاته.",
+            "how_en": "Install here and enable OptiScaler Bridge in Settings — uses its original native Insert hotkey unmodified."
         },
         {
             "id": "kerosene",
@@ -79,8 +59,8 @@
             "type_en": "Mod Menu & Trainer",
             "desc_ar": "أشهر قائمة تعديل داخل اللعبة: تتيح لك استدعاء أي سيارة، تفعيل الحياة اللانهائية، تغيير الطقس والوقت، والانتقال السريع لأي مكان بالخريطة.",
             "desc_en": "Most popular in-game menu: spawn any vehicle, enable God Mode, change weather and time, and teleport anywhere on the map.",
-            "how_ar": "تثبيت مباشر بضغطة زر داخل مجلد المودات، ويعمل تلقائياً فور تشغيل اللعبة.",
-            "how_en": "1-click direct install into mods\\ — loads automatically when you launch the game."
+            "how_ar": "تثبيت مباشر داخل مجلد المودات — يعمل بمفتاح التفعيل الأصلي للقائمة كما صمّمه مطوّره بدون تعديل الكود.",
+            "how_en": "Direct install into mods\\ — activates via Kerosenes own original native hotkey unmodified."
         },
         {
             "id": "vise",

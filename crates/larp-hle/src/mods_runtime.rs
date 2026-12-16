@@ -71,32 +71,33 @@ pub fn set_addon_state(addon: &'static str, loaded: bool) {
     ADDONS.lock().unwrap_or_else(|e| e.into_inner()).insert(addon, loaded);
 }
 
-/// Compact one-line summary of active add-ons (`DLSS 5`, `dlssg_sm86`, `OptiScaler`, `MFG`).
+/// Compact one-line summary of active pre-D3D12 bridges (`dlssg_sm86`, `OptiScaler`, `DLSS-NR-AMD`, `MFG`).
+/// Note: DLSS 5 Neural Rendering is a built-in engine option (`F5`), NOT a mod.
 pub fn active_addons_summary(arabic: bool) -> String {
     let addons = ADDONS.lock().unwrap_or_else(|e| e.into_inner());
     let mut parts: Vec<&str> = Vec::new();
-    if larp_gpu::dlss::nr::asked() {
-        parts.push(if arabic { "التصيير العصبي (جيل 5)" } else { "DLSS 5 NR" });
+    if addons.get("dlss_nr_amd").copied().unwrap_or(false) {
+        parts.push("DLSS-NR-AMD (End)");
     }
     if addons.get("dlssg_sm86").copied().unwrap_or(false) {
         parts.push("dlssg_sm86");
     }
     if addons.get("optiscaler").copied().unwrap_or(false) {
-        parts.push("OptiScaler");
+        parts.push("OptiScaler (Insert)");
     }
     if addons.get("mfg").copied().unwrap_or(false) {
-        parts.push("MFG");
+        parts.push("MFG (Backspace)");
     }
     if parts.is_empty() {
         if arabic {
-            "الإضافات المتقدمة: لا توجد إضافات نشطة".to_owned()
+            "كل مود يعمل بزره الأصلي بدون تعديل · إعدادات DLSS 5 عبر F5".to_owned()
         } else {
-            "Add-ons: none active (configure DLSS 5 / dlssg_sm86 / OptiScaler in Launcher)".to_owned()
+            "Every mod keeps its own native hotkey unmodified · DLSS 5 settings: F5".to_owned()
         }
     } else if arabic {
-        format!("الإضافات النشطة: {}", parts.join(" · "))
+        format!("الجسور النشطة: {} · كل مود يعمل بزره الأصلي", parts.join(" · "))
     } else {
-        format!("Active add-ons: {}", parts.join(" · "))
+        format!("Active bridges: {} · Mods keep original hotkeys", parts.join(" · "))
     }
 }
 

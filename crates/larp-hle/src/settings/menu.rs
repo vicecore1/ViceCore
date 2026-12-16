@@ -29,6 +29,8 @@ pub const TOGGLE: u32 = 0x100;
 pub const FIRST_PERSON: u32 = 0x200;
 /// F12 opens or closes the Unified Hub directly on the Mods tab.
 pub const TOGGLE_MODS: u32 = 0x400;
+/// F5 opens or closes the dedicated DLSS 5 Neural Rendering live settings panel (AMD & NVIDIA).
+pub const TOGGLE_DLSS5: u32 = 0x800;
 
 const DIRECTIONS: u32 = UP | DOWN | LEFT | RIGHT;
 /// A direction held repeats after this, then this often.
@@ -48,9 +50,10 @@ const EFFECT_ROWS: usize = 1;
 
 const DISPLAY_PAGE: usize = 0;
 const GRAPHICS_PAGE: usize = 1;
-const MODS_PAGE: usize = 2;
-const TOOLS_PAGE: usize = 3;
-const PAGE_COUNT: usize = 4;
+const DLSS5_PAGE: usize = 2;
+const MODS_PAGE: usize = 3;
+const TOOLS_PAGE: usize = 4;
+const PAGE_COUNT: usize = 5;
 const TOOLS_COUNT: usize = 7;
 
 const VENDOR_AMD: u32 = 0x1002;
@@ -115,10 +118,22 @@ pub(super) struct Menu {
     note: Option<String>,
 }
 
+/// Dedicated DLSS 5 Neural Rendering live-editable controls (opened directly via F5 on AMD & NVIDIA).
+const DLSS5_KEYS: &[&str] = &[
+    "neural_rendering",
+    "neural_rendering_scale",
+    "neural_rendering_style",
+    "neural_rendering_intensity",
+    "neural_rendering_structure",
+    "neural_rendering_tone",
+    "neural_rendering_skin",
+];
+
 /// Returns whether a setting key belongs on this host GPU vendor.
+/// DLSS 5 Neural Rendering works cross-vendor (NVIDIA NGX/openNR + AMD/Intel Compute NR).
 fn vendor_supports_key(key: &str, vendor: Option<u32>) -> bool {
     match (key, vendor) {
-        ("reflex" | "neural_rendering" | "neural_rendering_scale", Some(VENDOR_AMD | VENDOR_INTEL)) => false,
+        ("reflex", Some(VENDOR_AMD | VENDOR_INTEL)) => false,
         ("antilag2", Some(VENDOR_NVIDIA | VENDOR_INTEL)) => false,
         _ => true,
     }
@@ -138,11 +153,12 @@ fn is_hub_editable(opt: &super::Opt, live: bool, vendor: Option<u32>) -> bool {
     matches!(opt.when(live), When::Now | When::Reset)
 }
 
-/// Curated, live-editable option indices for `DISPLAY_PAGE` or `GRAPHICS_PAGE`.
+/// Curated, live-editable option indices for `DISPLAY_PAGE`, `GRAPHICS_PAGE`, or `DLSS5_PAGE`.
 fn on_page(s: &State, page: usize) -> Vec<usize> {
     let keys = match page {
         DISPLAY_PAGE => DISPLAY_KEYS,
         GRAPHICS_PAGE => GRAPHICS_KEYS,
+        DLSS5_PAGE => DLSS5_KEYS,
         _ => return Vec::new(),
     };
     let vendor = larp_gpu::adapter_vendor();
@@ -199,6 +215,19 @@ pub fn input(held: u32, anything: bool) -> bool {
         if s.menu.open {
             show(s);
         }
+    }
+    if pressed & TOGGLE_DLSS5 != 0 {
+        if s.menu.open && s.menu.page == DLSS5_PAGE {
+            close(s);
+        } else {
+            s.menu.open = true;
+            s.menu.edit = None;
+            s.menu.note = None;
+            s.menu.swallow = false;
+            s.menu.page = DLSS5_PAGE;
+            show(s);
+        }
+        return true;
     }
     if pressed & TOGGLE_MODS != 0 {
         if s.menu.open && s.menu.page == MODS_PAGE {
@@ -698,8 +727,13 @@ fn curated_label(def: &larp_game::settings::Setting, is_ar: bool) -> String {
             "upscaler_sharpening" => Some("حدة الصورة"),
             "antilag2" => Some("تقليل التأخير"),
             "reflex" => Some("تقليل التأخير (إنفيديا)"),
-            "neural_rendering" => Some("التصيير العصبي (الجيل 5)"),
-            "neural_rendering_scale" => Some("دقة التصيير العصبي"),
+            "neural_rendering" => Some("التصيير العصبي (DLSS 5)"),
+            "neural_rendering_scale" => Some("دقة عمل DLSS 5"),
+            "neural_rendering_style" => Some("نمط DLSS 5 البصري"),
+            "neural_rendering_intensity" => Some("قوة تأثير DLSS 5"),
+            "neural_rendering_structure" => Some("تفاصيل الخامات الدقيقة"),
+            "neural_rendering_tone" => Some("الإضاءة والتباين الديناميكي"),
+            "neural_rendering_skin" => Some("حماية نعومة البشرة"),
             "exposure" => Some("السطوع والتعريض"),
             "gamma" => Some("مستوى الإضاءة"),
             "borderless" => Some("ملء الشاشة بلا حدود"),
@@ -1009,9 +1043,9 @@ fn show(s: &State) {
     let header_title = if is_ar { "مركز التحكم السريع" } else { "VICE CITY · HUB" };
     let mut title = vec![span(1, header_title, Tone::Heading)];
     let page_names: [&str; PAGE_COUNT] = if is_ar {
-        ["العرض", "الرسوميات", "المودات", "الأدوات"]
+        ["العرض", "الرسوميات", "DLSS 5", "المودات", "الأدوات"]
     } else {
-        ["Display", "Graphics", "Mods", "Tools"]
+        ["Display", "Graphics", "DLSS 5", "Mods", "Tools"]
     };
     let tabs_width: u16 = page_names
         .iter()
@@ -1046,6 +1080,8 @@ fn show(s: &State) {
     let sub = match (page, is_ar) {
         (DISPLAY_PAGE, true) => "إعدادات العرض والأداء القابلة للتعديل الفوري فقط",
         (DISPLAY_PAGE, false) => "Live-editable Display, Upscaler & Frame Gen settings for your GPU",
+        (DLSS5_PAGE, true) => "إعدادات DLSS 5 المباشرة (مفتاح F5) — يعمل على AMD و NVIDIA",
+        (DLSS5_PAGE, false) => "DLSS 5 Neural Rendering live controls (F5 hotkey) — works on AMD & NVIDIA",
         (_, true) => "أهم إعدادات الرسوميات وتتبع الأشعة القابلة للتعديل الفوري",
         (_, false) => "Curated high-impact Graphics & Ray Tracing controls (live editable)",
     };
@@ -1147,7 +1183,7 @@ mod tests {
 
     #[test]
     fn curated_keys_exist_and_exclude_dead_untested_clutter() {
-        for &k in DISPLAY_KEYS.iter().chain(GRAPHICS_KEYS.iter()) {
+        for &k in DISPLAY_KEYS.iter().chain(GRAPHICS_KEYS.iter()).chain(DLSS5_KEYS.iter()) {
             assert!(
                 SETTINGS.iter().any(|s| s.key == k),
                 "curated hub key '{k}' missing from SETTINGS"
@@ -1160,16 +1196,19 @@ mod tests {
     }
 
     #[test]
-    fn vendor_filter_hides_wrong_gpu_options() {
-        // On AMD: Anti-Lag 2 visible; NVIDIA-only Reflex & DLSS 5 hidden.
+    fn vendor_filter_allows_cross_vendor_dlss5_and_hides_wrong_latency_api() {
+        // On AMD: Anti-Lag 2 & cross-vendor DLSS 5 visible; NVIDIA-only Reflex hidden.
         assert!(vendor_supports_key("antilag2", Some(VENDOR_AMD)));
         assert!(!vendor_supports_key("reflex", Some(VENDOR_AMD)));
-        assert!(!vendor_supports_key("neural_rendering", Some(VENDOR_AMD)));
-        assert!(!vendor_supports_key("neural_rendering_scale", Some(VENDOR_AMD)));
+        assert!(vendor_supports_key("neural_rendering", Some(VENDOR_AMD)));
+        assert!(vendor_supports_key("neural_rendering_scale", Some(VENDOR_AMD)));
+        assert!(vendor_supports_key("neural_rendering_style", Some(VENDOR_AMD)));
+        assert!(vendor_supports_key("neural_rendering_intensity", Some(VENDOR_AMD)));
 
         // On NVIDIA: Reflex & DLSS 5 visible; AMD Anti-Lag 2 hidden.
         assert!(vendor_supports_key("reflex", Some(VENDOR_NVIDIA)));
         assert!(vendor_supports_key("neural_rendering", Some(VENDOR_NVIDIA)));
+        assert!(vendor_supports_key("neural_rendering_style", Some(VENDOR_NVIDIA)));
         assert!(!vendor_supports_key("antilag2", Some(VENDOR_NVIDIA)));
     }
 }

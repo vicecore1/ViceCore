@@ -1,4 +1,4 @@
-﻿# ViceCore v1.3.1 - PC Runtime Launcher (Spacious VODKA Architecture · Cohesive Obsidian/Sunset Palette · Zero-Crash Engine)
+﻿# ViceCore v1.3.2 - PC Runtime Launcher (Full 16:9 Artwork · Cross-Vendor DLSS 5 Option [F5] · Zero-Crash Engine)
 param(
     [switch]$NoGui,
     [switch]$SmokeTest,
@@ -36,7 +36,7 @@ $LogoPath    = Join-Path $Assets 'gtavi-logo.png'
 $CacheDir    = Join-Path $Root 'cache'
 $DataDir     = Join-Path $Root 'data'
 $LogsDir     = Join-Path $Root 'logs'
-$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.3.1' }
+$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.3.2' }
 
 $XessUrl          = 'https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip'
 $XessSha          = '88B8A373F30E33F3558A77A93E634F11B8132FC3047EA1A8EDEEAD32B8471990'
@@ -403,10 +403,25 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='J';    Ar='نموذج ج (كلاسيكي)';   En='Preset J (Classic)' }
     )
     Dlss5 = @(
-        @{ Key='Off';       Ar='إيقاف';                   En='Off' },
-        @{ Key='On (100%)'; Ar='تشغيل (دقة كاملة 100%)';  En='On (100% Native)' },
-        @{ Key='On (75%)';  Ar='تشغيل (متوازن 75%)';      En='On (75% Balanced)' },
-        @{ Key='On (50%)';  Ar='تشغيل (سريع 50%)';        En='On (50% Fast)' }
+        @{ Key='Off';       Ar='إيقاف';                     En='Off' },
+        @{ Key='On (100%)'; Ar='تشغيل · دقة كاملة (100%)';  En='On · Full (100%)' },
+        @{ Key='On (75%)';  Ar='تشغيل · متوازن (75%)';      En='On · Balanced (75%)' },
+        @{ Key='On (50%)';  Ar='تشغيل · سريع (50%)';        En='On · Fast (50%)' }
+    )
+    Dlss5Style = @(
+        @{ Key='Natural';   Ar='طبيعي (ناعم)';       En='Natural (Subtle)' },
+        @{ Key='Photoreal'; Ar='واقعي (موصى به)';    En='Photoreal (Recommended)' },
+        @{ Key='Cinematic'; Ar='سينمائي (غروب)';     En='Cinematic (Vice)' },
+        @{ Key='Vivid';     Ar='حيوي (تباين عالٍ)';  En='Vivid (Punchy)' }
+    )
+    Dlss5Strength = @(
+        @{ Key='25%';  Ar='خفيف (25%)';       En='Light (25%)' },
+        @{ Key='50%';  Ar='معتدل (50%)';      En='Moderate (50%)' },
+        @{ Key='70%';  Ar='واضح (70%)';       En='Crisp (70%)' },
+        @{ Key='85%';  Ar='متوازن (85%)';     En='Balanced (85%)' },
+        @{ Key='100%'; Ar='كامل (100%)';      En='Full (100%)' },
+        @{ Key='125%'; Ar='قوي (125%)';       En='Strong (125%)' },
+        @{ Key='150%'; Ar='أقصى قوة (150%)';  En='Maximum (150%)' }
     )
     DlssgSm86 = @(
         @{ Key='Off'; Ar='إيقاف';                      En='Off' },
@@ -528,6 +543,8 @@ function Get-OptimalDefaults($hw) {
         FrameGen           = 'Off'
         DlssPreset         = 'Auto'
         Dlss5              = 'Off'
+        Dlss5Style         = 'Photoreal'
+        Dlss5Strength      = '85%'
         DlssgSm86          = 'Off'
         OptiScaler         = 'Off'
         AntiLag            = 'Auto'
@@ -659,7 +676,7 @@ function Measure-VramFit($hw, $s) {
         default         { 0.05 }
     }
     $fgGB     = if ($s.FrameGen -match '4x') { 0.75 } elseif ($s.FrameGen -match '3x') { 0.60 } elseif ($s.FrameGen -ne 'Off') { 0.45 } else { 0.0 }
-    $nrGB     = if ($s.Dlss5 -ne 'Off' -and $hw.Vendor -eq 'NVIDIA') { 0.80 } else { 0.0 }
+    $nrGB     = if ($s.Dlss5 -ne 'Off') { if ($hw.Vendor -eq 'NVIDIA') { 0.80 } else { 0.25 } } else { 0.0 }
     $upGB     = switch ($s.UpscaleQuality) {
         'Native (100%)'       { 0.45 }
         'Ultra Quality (77%)' { 0.30 }
@@ -967,15 +984,17 @@ function Get-Launch($hw, $s) {
     }
     $e.LARP_EVEN_PACING = if ($s.EvenPacing -eq 'Off' -and $fgPick -eq 'Off') { '0' } else { '1' }
 
-    if ($hw.Vendor -eq 'NVIDIA' -and $s.Dlss5 -eq 'On (100%)') {
+    if ($s.Dlss5 -eq 'On (100%)') {
         $game['neural_rendering'] = 'on'; $game['neural_rendering_scale'] = '100%'
-    } elseif ($hw.Vendor -eq 'NVIDIA' -and $s.Dlss5 -eq 'On (75%)') {
+    } elseif ($s.Dlss5 -eq 'On (75%)') {
         $game['neural_rendering'] = 'on'; $game['neural_rendering_scale'] = '75%'
-    } elseif ($hw.Vendor -eq 'NVIDIA' -and $s.Dlss5 -eq 'On (50%)') {
+    } elseif ($s.Dlss5 -eq 'On (50%)') {
         $game['neural_rendering'] = 'on'; $game['neural_rendering_scale'] = '50%'
     } else {
         $game['neural_rendering'] = 'off'
     }
+    $game['neural_rendering_style'] = ([string]$s.Dlss5Style).ToLower()
+    $game['neural_rendering_intensity'] = [string]$s.Dlss5Strength
 
     if ($s.DlssgSm86 -eq 'On' -and $hw.Vendor -eq 'NVIDIA' -and $s.OptiScaler -ne 'On') {
         $e.LARP_DLSSG_SM86 = '1'
@@ -1761,222 +1780,229 @@ try {
                 <Button x:Name="BtnPageAction" Grid.Column="1" Content="" Style="{StaticResource VodkaBtn}" VerticalAlignment="Center" Visibility="Collapsed"/>
               </Grid>
 
-              <!-- ==================== PAGE 1: PLAY (OPEN, AIRY, PROMINENT 242PX ARTWORK SHOWCASE) ==================== -->
+              <!-- ==================== PAGE 1: PLAY (FULL 16:9 UNCROPPED ARTWORK · ZERO NAV BAR · DLSS 5 OPTION) ==================== -->
               <ScrollViewer x:Name="ViewPlay" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,8,10">
-                  <!-- LIVE STATUS FACTS -->
-                  <WrapPanel Margin="0,0,0,14">
-                    <Button x:Name="BtnFactGame" Style="{StaticResource FactPillBtn}">
-                      <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="DotFactGame" Width="7.5" Height="7.5" Fill="#F39C52" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="TxtFactGame" Text="Game folder" VerticalAlignment="Center"/>
-                      </StackPanel>
-                    </Button>
-                    <Button x:Name="BtnFactRuntimes" Style="{StaticResource FactPillBtn}">
-                      <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="DotFactRuntimes" Width="7.5" Height="7.5" Fill="#34D399" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="TxtFactRuntimes" Text="Runtimes ready" VerticalAlignment="Center"/>
-                      </StackPanel>
-                    </Button>
-                    <Button x:Name="BtnFactShaders" Style="{StaticResource FactPillBtn}">
-                      <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="DotFactShaders" Width="7.5" Height="7.5" Fill="#34D399" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="TxtFactShaders" Text="Shaders ready" VerticalAlignment="Center"/>
-                      </StackPanel>
-                    </Button>
-                    <Button x:Name="BtnFactArabic" Style="{StaticResource FactPillBtn}">
-                      <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="DotFactArabic" Width="7.5" Height="7.5" Fill="#34D399" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="TxtFactArabic" Text="Arabic pack" VerticalAlignment="Center"/>
-                      </StackPanel>
-                    </Button>
-                  </WrapPanel>
 
-                  <!-- PROMINENT CINEMATIC ARTWORK HERO CAROUSEL (224px TALL, CRYSTAL BRIGHT ARTWORK) -->
-                  <Border x:Name="HeroCard" Height="224" CornerRadius="14" Background="#0F1118" BorderBrush="#292E3F" BorderThickness="1" Margin="0,0,0,14" ClipToBounds="True">
-                    <Grid x:Name="HeroClipHost">
-                      <Grid x:Name="FullArtStage" FlowDirection="LeftToRight" IsHitTestVisible="False">
-                        <Image x:Name="ImgSlideA" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" Opacity="1"/>
-                        <Image x:Name="ImgSlideB" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" Opacity="0"/>
-                      </Grid>
-                      <!-- Subtle bottom-only cinematic gradient so characters & colors remain vivid -->
-                      <Border IsHitTestVisible="False">
-                        <Border.Background>
-                          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="#000D0E13" Offset="0.00"/>
-                            <GradientStop Color="#140D0E13" Offset="0.54"/>
-                            <GradientStop Color="#E20D0E13" Offset="1.00"/>
-                          </LinearGradientBrush>
-                        </Border.Background>
-                      </Border>
-                      <Grid Margin="18,14">
-                        <Grid.RowDefinitions>
-                          <RowDefinition Height="Auto"/>
-                          <RowDefinition Height="*"/>
-                          <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <Image x:Name="ImgHeroLogo" Grid.Row="0" Height="54" HorizontalAlignment="Left" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False">
+                  <!-- TOP HERO ROW: EXACT 16:9 FULL-FRAME ARTWORK (560x315, 0% CROP, NO NAV BAR) + COMPANION STATUS/VRAM/PRESET CARD -->
+                  <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="560"/>
+                      <ColumnDefinition Width="14"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- PURE UNOBSTRUCTED 16:9 OFFICIAL ARTWORK FRAME (CLICK TO STEP, AUTO-CROSSFADES SMOOTHLY) -->
+                    <Border x:Name="HeroCard" Grid.Column="0" Width="560" Height="315" CornerRadius="14" Background="#0F1118" BorderBrush="#2A3042" BorderThickness="1" ClipToBounds="True" Cursor="Hand">
+                      <Grid x:Name="HeroClipHost">
+                        <Grid x:Name="FullArtStage" FlowDirection="LeftToRight" IsHitTestVisible="False">
+                          <Image x:Name="ImgSlideA" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" Opacity="1"/>
+                          <Image x:Name="ImgSlideB" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" Opacity="0"/>
+                        </Grid>
+                        <!-- Crisp official logo cleanly placed in the top-left corner — zero bar blocking the art -->
+                        <Image x:Name="ImgHeroLogo" Height="44" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,12,0,0" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False">
                           <Image.Effect>
-                            <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="2" Opacity="0.65"/>
+                            <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="2" Opacity="0.72"/>
                           </Image.Effect>
                         </Image>
-                        <!-- Frosted Glass Bottom Bar -->
-                        <Border Grid.Row="2" Background="#BA0D0E13" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="10" Padding="14,9">
-                          <Grid>
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="*"/>
-                              <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
-                              <TextBlock x:Name="TxtHeroTitle" Text="" FontSize="15.5" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
-                              <Border Background="#26FFFFFF" Height="2.5" CornerRadius="1.5" Margin="0,6,0,0" ClipToBounds="True">
-                                <Border x:Name="AutoProgressBar" HorizontalAlignment="Left" Width="0" Background="{StaticResource ViceSunset}" CornerRadius="1.5"/>
-                              </Border>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal" VerticalAlignment="Center">
-                              <Button x:Name="BtnScenePrev" Content="◀" Style="{StaticResource SlidePillBtn}" Width="26" Height="26" Padding="0" Margin="0,0,4,0"/>
-                              <StackPanel x:Name="ScenePillsHost" Orientation="Horizontal"/>
-                              <Button x:Name="BtnSceneNext" Content="▶" Style="{StaticResource SlidePillBtn}" Width="26" Height="26" Padding="0" Margin="4,0,4,0"/>
-                              <Button x:Name="BtnAutoToggle" Content="❚❚" Style="{StaticResource SlidePillBtn}" Width="28" Height="26" Padding="0" FontSize="9.5"/>
-                            </StackPanel>
-                          </Grid>
+                        <!-- Whisper-thin 2.5px auto-crossfade progress line flush at bottom edge -->
+                        <Border VerticalAlignment="Bottom" Height="2.5" Background="#24000000" IsHitTestVisible="False">
+                          <Border x:Name="AutoProgressBar" HorizontalAlignment="Left" Width="0" Background="{StaticResource ViceSunset}"/>
                         </Border>
                       </Grid>
-                    </Grid>
-                  </Border>
+                    </Border>
 
-                  <!-- GAME FOLDER CARD -->
-                  <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,0,0,16">
+                    <!-- COMPANION CARD (315px TALL): LIVE STATUS + APPROX VRAM FIT + QUICK PRESETS -->
+                    <Border Grid.Column="2" Height="315" Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="14" Padding="15,13">
+                      <Grid>
+                        <Grid.RowDefinitions>
+                          <RowDefinition Height="Auto"/>
+                          <RowDefinition Height="Auto"/>
+                          <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- 4 COMPACT CLICKABLE LIVE STATUS PILLS (2x2 GRID) -->
+                        <Grid Grid.Row="0" Margin="0,0,0,10">
+                          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="6"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                          <Button x:Name="BtnFactGame" Grid.Row="0" Grid.Column="0" Style="{StaticResource FactPillBtn}" Height="29" Margin="0" Padding="9,0" HorizontalContentAlignment="Stretch">
+                            <StackPanel Orientation="Horizontal">
+                              <Ellipse x:Name="DotFactGame" Width="7" Height="7" Fill="#F39C52" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                              <TextBlock x:Name="TxtFactGame" Text="Game folder" FontSize="11.2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                          </Button>
+                          <Button x:Name="BtnFactRuntimes" Grid.Row="0" Grid.Column="2" Style="{StaticResource FactPillBtn}" Height="29" Margin="0" Padding="9,0" HorizontalContentAlignment="Stretch">
+                            <StackPanel Orientation="Horizontal">
+                              <Ellipse x:Name="DotFactRuntimes" Width="7" Height="7" Fill="#34D399" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                              <TextBlock x:Name="TxtFactRuntimes" Text="Runtimes" FontSize="11.2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                          </Button>
+                          <Button x:Name="BtnFactShaders" Grid.Row="2" Grid.Column="0" Style="{StaticResource FactPillBtn}" Height="29" Margin="0" Padding="9,0" HorizontalContentAlignment="Stretch">
+                            <StackPanel Orientation="Horizontal">
+                              <Ellipse x:Name="DotFactShaders" Width="7" Height="7" Fill="#34D399" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                              <TextBlock x:Name="TxtFactShaders" Text="Shaders" FontSize="11.2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                          </Button>
+                          <Button x:Name="BtnFactArabic" Grid.Row="2" Grid.Column="2" Style="{StaticResource FactPillBtn}" Height="29" Margin="0" Padding="9,0" HorizontalContentAlignment="Stretch">
+                            <StackPanel Orientation="Horizontal">
+                              <Ellipse x:Name="DotFactArabic" Width="7" Height="7" Fill="#34D399" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                              <TextBlock x:Name="TxtFactArabic" Text="Arabic" FontSize="11.2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                          </Button>
+                        </Grid>
+
+                        <!-- LIVE APPROXIMATE VRAM FIT BAR -->
+                        <Border Grid.Row="1" Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="10" Padding="11,9" Margin="0,0,0,10">
+                          <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                              <TextBlock x:Name="LblVramFit" Text="Approx. VRAM fit" FontSize="11.6" FontWeight="Bold" Foreground="#F4F6FA"/>
+                              <TextBlock x:Name="TxtVramUsage" HorizontalAlignment="Right" Text="6.4 / 10.6 GB" FontSize="11.2" FontWeight="SemiBold" Foreground="#34D399"/>
+                            </Grid>
+                            <Grid x:Name="VramTrackGrid" Height="8" Margin="0,0,0,6">
+                              <Border Background="#252A3A" CornerRadius="4"/>
+                              <StackPanel x:Name="VramBarStack" Orientation="Horizontal" ClipToBounds="True">
+                                <Border x:Name="BarVramBase"  Height="8" Width="120" Background="#E84D7B"/>
+                                <Border x:Name="BarVramRes"   Height="8" Width="24"  Background="#EF7568"/>
+                                <Border x:Name="BarVramExtra" Height="8" Width="32"  Background="#F39C52"/>
+                              </StackPanel>
+                              <Border x:Name="VramLimitTick" Width="2" Height="11" Background="#F4F6FA" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="220,0,0,0"/>
+                            </Grid>
+                            <WrapPanel Margin="0,0,0,4">
+                              <StackPanel Orientation="Horizontal" Margin="0,0,9,0">
+                                <Border Width="7" Height="7" CornerRadius="2" Background="#E84D7B" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtLegBase" Text="Base" FontSize="10.2" Foreground="#9EA7BC"/>
+                              </StackPanel>
+                              <StackPanel Orientation="Horizontal" Margin="0,0,9,0">
+                                <Border Width="7" Height="7" CornerRadius="2" Background="#EF7568" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtLegRes" Text="Res" FontSize="10.2" Foreground="#9EA7BC"/>
+                              </StackPanel>
+                              <StackPanel Orientation="Horizontal">
+                                <Border Width="7" Height="7" CornerRadius="2" Background="#F39C52" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtLegExtra" Text="Features" FontSize="10.2" Foreground="#9EA7BC"/>
+                              </StackPanel>
+                            </WrapPanel>
+                            <Grid>
+                              <TextBlock x:Name="TxtVramHint" Text="" FontSize="10.6" FontWeight="SemiBold" Foreground="#34D399" VerticalAlignment="Center"/>
+                              <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                <Button x:Name="BtnTrimFit" Content="Trim to fit" Style="{StaticResource GhostLinkBtn}" Padding="6,1" FontSize="10.6" Visibility="Collapsed"/>
+                                <Button x:Name="BtnUndoFit" Content="Undo" Style="{StaticResource GhostLinkBtn}" Padding="6,1" FontSize="10.6" Visibility="Collapsed"/>
+                              </StackPanel>
+                            </Grid>
+                          </StackPanel>
+                        </Border>
+
+                        <!-- QUICK PRESET 2x2 GRID -->
+                        <StackPanel Grid.Row="2" VerticalAlignment="Bottom">
+                          <Grid Margin="0,0,0,6">
+                            <TextBlock x:Name="LblQuickPreset" Text="Preset" FontSize="12.2" FontWeight="Bold" Foreground="#F4F6FA"/>
+                            <Button x:Name="BtnAllSettings" HorizontalAlignment="Right" Content="All settings →" Style="{StaticResource GhostLinkBtn}" Padding="6,1" FontSize="11.2"/>
+                          </Grid>
+                          <Border Background="#11131B" BorderBrush="#232735" BorderThickness="1" CornerRadius="9" Padding="3">
+                            <Grid>
+                              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="3"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="3"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                              <Button x:Name="BtnPreset1"      Grid.Row="0" Grid.Column="0" Content="Balanced"        Style="{StaticResource SegBtn}" Height="29" Padding="6,0" FontSize="11.5"/>
+                              <Button x:Name="BtnPresetPerf"   Grid.Row="0" Grid.Column="2" Content="Performance"     Style="{StaticResource SegBtn}" Height="29" Padding="6,0" FontSize="11.5"/>
+                              <Button x:Name="BtnPreset2"      Grid.Row="2" Grid.Column="0" Content="Ultra Smooth 2x" Style="{StaticResource SegBtn}" Height="29" Padding="6,0" FontSize="11.5"/>
+                              <Button x:Name="BtnPresetCustom" Grid.Row="2" Grid.Column="2" Content="Custom"          Style="{StaticResource SegBtn}" Height="29" Padding="6,0" FontSize="11.5"/>
+                            </Grid>
+                          </Border>
+                          <TextBlock x:Name="HintQuickPreset" Text="" FontSize="10.4" Foreground="#7E879B" Margin="2,5,2,0" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </Grid>
+
+                  <!-- GAME FOLDER BAR -->
+                  <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="16,10" Margin="0,0,0,14">
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
-                      <TextBlock x:Name="LblGameFolder" Grid.Column="0" Text="Game Folder" FontSize="12.8" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                      <TextBox x:Name="TxtGameDir" Grid.Column="1" FlowDirection="LeftToRight" Style="{StaticResource VodkaInput}" Margin="0,0,10,0"/>
-                      <Button x:Name="BtnBrowse" Grid.Column="2" Content="Select Folder..." Style="{StaticResource VodkaBtn}"/>
+                      <TextBlock x:Name="LblGameFolder" Grid.Column="0" Text="Game Folder" FontSize="12.6" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                      <TextBox x:Name="TxtGameDir" Grid.Column="1" FlowDirection="LeftToRight" Style="{StaticResource VodkaInput}" Height="33" Margin="0,0,10,0"/>
+                      <Button x:Name="BtnBrowse" Grid.Column="2" Content="Select Folder..." Style="{StaticResource VodkaBtn}" Height="33"/>
                     </Grid>
                   </Border>
 
-                  <!-- QUICK SETUP & LIVE VRAM FIT CARD -->
-                  <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,16">
+                  <!-- QUICK GRAPHICS, UPSCALING & DLSS 5 OPTION CARD -->
+                  <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,14">
                     <StackPanel>
-                      <Grid Margin="0,0,0,12">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                          <Border Width="3.5" Height="17" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                          <TextBlock x:Name="LblQuickCardTitle" Text="Quick Setup &amp; VRAM Fit" FontSize="15" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <Button x:Name="BtnAllSettings" HorizontalAlignment="Right" Content="All settings →" Style="{StaticResource GhostLinkBtn}"/>
-                      </Grid>
+                      <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Border Width="3.5" Height="17" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="LblQuickCardTitle" Text="Graphics, Upscaling &amp; DLSS 5" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA"/>
+                      </StackPanel>
 
-                      <!-- LIVE APPROXIMATE VRAM FIT BAR -->
-                      <Border Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="10" Padding="14,11" Margin="0,0,0,12">
-                        <StackPanel>
-                          <Grid Margin="0,0,0,7">
-                            <TextBlock x:Name="LblVramFit" Text="Approx. VRAM fit" FontSize="12.2" FontWeight="Bold" Foreground="#F4F6FA"/>
-                            <TextBlock x:Name="TxtVramUsage" HorizontalAlignment="Right" Text="6.4 / 10.6 GB usable" FontSize="12" FontWeight="SemiBold" Foreground="#34D399"/>
-                          </Grid>
-                          <Grid x:Name="VramTrackGrid" Height="9" Margin="0,0,0,8">
-                            <Border Background="#252A3A" CornerRadius="4.5"/>
-                            <StackPanel x:Name="VramBarStack" Orientation="Horizontal" ClipToBounds="True">
-                              <Border x:Name="BarVramBase"  Height="9" Width="180" Background="#E84D7B"/>
-                              <Border x:Name="BarVramRes"   Height="9" Width="40"  Background="#EF7568"/>
-                              <Border x:Name="BarVramExtra" Height="9" Width="50"  Background="#F39C52"/>
-                            </StackPanel>
-                            <Border x:Name="VramLimitTick" Width="2" Height="13" Background="#F4F6FA" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="380,0,0,0"/>
-                          </Grid>
-                          <Grid>
-                            <WrapPanel VerticalAlignment="Center">
-                              <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
-                                <Border Width="8" Height="8" CornerRadius="2" Background="#E84D7B" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtLegBase" Text="Base 5.4" FontSize="11" Foreground="#A5AEBF"/>
-                              </StackPanel>
-                              <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
-                                <Border Width="8" Height="8" CornerRadius="2" Background="#EF7568" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtLegRes" Text="Res 0.5" FontSize="11" Foreground="#A5AEBF"/>
-                              </StackPanel>
-                              <StackPanel Orientation="Horizontal">
-                                <Border Width="8" Height="8" CornerRadius="2" Background="#F39C52" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtLegExtra" Text="Features 0.8" FontSize="11" Foreground="#A5AEBF"/>
-                              </StackPanel>
-                            </WrapPanel>
-                            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                              <TextBlock x:Name="TxtVramHint" Text="" FontSize="11.2" FontWeight="SemiBold" Foreground="#34D399" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                              <Button x:Name="BtnTrimFit" Content="Trim to fit" Style="{StaticResource GhostLinkBtn}" Padding="8,2" FontSize="11.2" Visibility="Collapsed"/>
-                              <Button x:Name="BtnUndoFit" Content="Undo" Style="{StaticResource GhostLinkBtn}" Padding="8,2" FontSize="11.2" Visibility="Collapsed"/>
-                            </StackPanel>
-                          </Grid>
-                        </StackPanel>
-                      </Border>
-
-                      <!-- QUICK ROW 1: PRESET -->
-                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,11">
+                      <!-- ROW 1: CONSOLE PROFILE -->
+                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,10">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                           <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock x:Name="LblQuickPreset" Text="Preset" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/>
-                            <TextBlock x:Name="HintQuickPreset" Text="" FontSize="11.2" Foreground="#7E879B" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="LblQuickConsole" Text="Console profile" FontSize="12.8" FontWeight="SemiBold" Foreground="#F4F6FA"/>
+                            <TextBlock x:Name="HintQuickConsole" Text="" FontSize="11" Foreground="#7E879B" Margin="0,2,0,0" TextWrapping="Wrap"/>
                           </StackPanel>
                           <Border Grid.Column="1" Background="#11131B" BorderBrush="#232735" BorderThickness="1" CornerRadius="9" Padding="3">
                             <StackPanel Orientation="Horizontal">
-                              <Button x:Name="BtnPreset1"      Content="Balanced"        Style="{StaticResource SegBtn}" Height="30" Margin="0,0,2,0"/>
-                              <Button x:Name="BtnPresetPerf"   Content="Performance"     Style="{StaticResource SegBtn}" Height="30" Margin="0,0,2,0"/>
-                              <Button x:Name="BtnPreset2"      Content="Ultra Smooth 2x" Style="{StaticResource SegBtn}" Height="30" Margin="0,0,2,0"/>
-                              <Button x:Name="BtnPresetCustom" Content="Custom"          Style="{StaticResource SegBtn}" Height="30"/>
+                              <Button x:Name="BtnConS" Content="Series S" Style="{StaticResource SegBtn}" Height="29" Width="106" Margin="0,0,2,0"/>
+                              <Button x:Name="BtnConX" Content="Series X" Style="{StaticResource SegBtn}" Height="29" Width="106"/>
                             </StackPanel>
                           </Border>
                         </Grid>
                       </Border>
 
-                      <!-- QUICK ROW 2: CONSOLE PROFILE -->
-                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,11">
+                      <!-- ROW 2: RESOLUTION + UPSCALER + QUALITY -->
+                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,10">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                           <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock x:Name="LblQuickConsole" Text="Console profile" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/>
-                            <TextBlock x:Name="HintQuickConsole" Text="" FontSize="11.2" Foreground="#7E879B" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                          </StackPanel>
-                          <Border Grid.Column="1" Background="#11131B" BorderBrush="#232735" BorderThickness="1" CornerRadius="9" Padding="3">
-                            <StackPanel Orientation="Horizontal">
-                              <Button x:Name="BtnConS" Content="Series S" Style="{StaticResource SegBtn}" Height="30" Width="108" Margin="0,0,2,0"/>
-                              <Button x:Name="BtnConX" Content="Series X" Style="{StaticResource SegBtn}" Height="30" Width="108"/>
-                            </StackPanel>
-                          </Border>
-                        </Grid>
-                      </Border>
-
-                      <!-- QUICK ROW 3: RESOLUTION + UPSCALER + QUALITY -->
-                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,11">
-                        <Grid>
-                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock x:Name="LblQuickDisplay" Text="Resolution &amp; Upscaler" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/>
-                            <TextBlock x:Name="HintQuickDisplay" Text="" FontSize="11.2" Foreground="#7E879B" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="LblQuickDisplay" Text="Resolution &amp; Upscaler" FontSize="12.8" FontWeight="SemiBold" Foreground="#F4F6FA"/>
+                            <TextBlock x:Name="HintQuickDisplay" Text="" FontSize="11" Foreground="#7E879B" Margin="0,2,0,0" TextWrapping="Wrap"/>
                           </StackPanel>
                           <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <ComboBox x:Name="CbQuickRes" Width="148" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="CbQuickUp"  Width="178" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="CbQuickUpQ" Width="148"/>
+                            <ComboBox x:Name="CbQuickRes" Width="144" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="CbQuickUp"  Width="176" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="CbQuickUpQ" Width="144"/>
                           </StackPanel>
                         </Grid>
                       </Border>
 
-                      <!-- QUICK ROW 4: FRAME GEN + FPS + QUICK TOGGLES -->
-                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,11,0,2">
+                      <!-- ROW 3: FRAME GENERATION + FPS LIMIT -->
+                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,10">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                           <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock x:Name="LblQuickFg" Text="Frame generation &amp; extras" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/>
-                            <WrapPanel Margin="0,7,0,0">
-                              <CheckBox x:Name="ChkArabicMod" Content="Arabic Localization" FontWeight="SemiBold" Margin="0,0,18,0"/>
-                              <CheckBox x:Name="ChkOverlay"   Content="FPS Counter" Margin="0,0,18,0"/>
+                            <TextBlock x:Name="LblQuickFg" Text="Frame generation &amp; FPS limit" FontSize="12.8" FontWeight="SemiBold" Foreground="#F4F6FA"/>
+                            <WrapPanel Margin="0,6,0,0">
+                              <CheckBox x:Name="ChkArabicMod" Content="Arabic Localization" FontWeight="SemiBold" Margin="0,0,16,0"/>
+                              <CheckBox x:Name="ChkOverlay"   Content="FPS Counter" Margin="0,0,16,0"/>
                               <CheckBox x:Name="ChkSkipIntro" Content="Skip Intro"/>
                             </WrapPanel>
                           </StackPanel>
                           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <ComboBox x:Name="CbQuickFg"  Width="206" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="CbQuickFps" Width="168"/>
+                            <ComboBox x:Name="CbQuickFg"  Width="200" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="CbQuickFps" Width="164"/>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+
+                      <!-- ROW 4: DLSS 5 FIRST-CLASS OPTION (AMD & NVIDIA + CLEAR F5 HOTKEY NOTE) -->
+                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,10,0,2">
+                        <Grid>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                              <TextBlock x:Name="LblQuickDlss5" Text="DLSS 5 Neural Rendering" FontSize="12.8" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                              <Border Background="#2A2030" BorderBrush="#4CE84D7B" BorderThickness="1" CornerRadius="5" Padding="7,1.5" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="BadgeQuickDlss5Key" Text="F5 · AMD &amp; NVIDIA" FontSize="10.2" FontWeight="Bold" Foreground="#F39C52"/>
+                              </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="HintQuickDlss5" Text="" FontSize="11" Foreground="#B4BBCB" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ComboBox x:Name="CbQuickDlss5"      Width="190" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="CbQuickDlss5Style" Width="174"/>
                           </StackPanel>
                         </Grid>
                       </Border>
@@ -2144,6 +2170,32 @@ try {
                               <ComboBox x:Name="CbSharpening" Grid.Column="1"/>
                             </Grid>
                           </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0">
+                                <StackPanel Orientation="Horizontal">
+                                  <TextBlock x:Name="LblDlss5" FontSize="13" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                                  <Border Background="#2A2030" BorderBrush="#4CE84D7B" BorderThickness="1" CornerRadius="5" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="BadgeSetDlss5Key" Text="F5 · AMD &amp; NVIDIA" FontSize="10" FontWeight="Bold" Foreground="#F39C52"/>
+                                  </Border>
+                                </StackPanel>
+                                <TextBlock x:Name="DescDlss5" FontSize="11.4" Foreground="#9EA7BC" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                              </StackPanel>
+                              <ComboBox x:Name="CbDlss5" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlss5Style" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlss5Style" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbDlss5Style" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlss5Strength" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlss5Strength" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbDlss5Strength" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
                         </StackPanel>
                       </Border>
 
@@ -2164,12 +2216,6 @@ try {
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
                               <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlssPreset" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlssPreset" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
                               <ComboBox x:Name="CbDlssPreset" Grid.Column="1"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlss5" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlss5" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbDlss5" Grid.Column="1"/>
                             </Grid>
                           </Border>
                           <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
@@ -2724,54 +2770,28 @@ try {
     $script:CacheScanAsync   = $null
     $script:CachePollTimer   = $null
 
-    # === PROMINENT HERO AUTO-CAROUSEL ===
+    # === CLEAN FULL 16:9 AUTO-CROSSFADE ARTWORK SHOWCASE (ZERO NAVIGATION BAR CLUTTER) ===
     $script:HeroSceneIdx  = [int]$s.HeroScene
     $script:FrontIsA      = $true
-    $script:AutoCycleOn   = ($s.AutoCycle -ne 'Off')
+    $script:AutoCycleOn   = $true
     $script:AutoTickCount = 0
     $script:AutoDurationT = 65
-    $script:SceneButtons  = @()
     $imgA = Ctrl 'ImgSlideA'; $imgB = Ctrl 'ImgSlideB'; $progBar = Ctrl 'AutoProgressBar'
-
-    function Rebuild-ScenePills {
-        $isAr = ($s.UiLanguage -eq 'العربية')
-        $hostP = Ctrl 'ScenePillsHost'; $hostP.Children.Clear()
-        $btns = [System.Collections.Generic.List[object]]::new()
-        for ($i = 0; $i -lt $HeroScenes.Count; $i++) {
-            $sc = $HeroScenes[$i]
-            $b = New-Object System.Windows.Controls.Button
-            $b.Content = if ($isAr) { $sc.PillAr } else { $sc.PillEn }
-            $b.Tag = $i; $b.Style = $win.FindResource('SlidePillBtn')
-            $b.Margin = [System.Windows.Thickness]::new(2, 0, 2, 0); $b.Height = 26
-            $b.Add_Click({ param($sender, $ev); Switch-HeroSlide ([int]$sender.Tag) $true })
-            [void]$hostP.Children.Add($b); $btns.Add($b)
-        }
-        $script:SceneButtons = @($btns)
-        Highlight-ScenePills
-    }
-
-    function Highlight-ScenePills {
-        for ($i = 0; $i -lt $script:SceneButtons.Count; $i++) {
-            $b = $script:SceneButtons[$i]
-            if ($i -eq $script:HeroSceneIdx) { $b.Background = $brSunset; $b.Foreground = $brDarkInk; $b.FontWeight = 'Black' }
-            else { $b.Background = $bc.ConvertFromString('#9911131B'); $b.Foreground = $brSub; $b.FontWeight = 'SemiBold' }
-        }
-    }
 
     function Switch-HeroSlide([int]$nextIdx, [bool]$animate = $true) {
         if ($HeroScenes.Count -eq 0) { return }
         $nextIdx = (($nextIdx % $HeroScenes.Count) + $HeroScenes.Count) % $HeroScenes.Count
         $script:HeroSceneIdx = $nextIdx; $s.HeroScene = [string]$nextIdx; $script:AutoTickCount = 0
         $sc = $HeroScenes[$nextIdx]
-        $bmp = Load-BitmapFast (Join-Path $Assets $sc.File) 1400
+        $bmp = Load-BitmapFast (Join-Path $Assets $sc.File) 1120
         $inImg  = if ($script:FrontIsA) { $imgB } else { $imgA }
         $outImg = if ($script:FrontIsA) { $imgA } else { $imgB }
         $script:FrontIsA = -not $script:FrontIsA
         if ($bmp) { $inImg.Source = $bmp }
-        $inImg.VerticalAlignment = if ($sc.AlignY -eq 'Center') { [System.Windows.VerticalAlignment]::Center } else { [System.Windows.VerticalAlignment]::Top }
+        $inImg.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
         if ($animate -and -not $SmokeTest -and -not $CaptureOut) {
-            $fadeIn  = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(460)))
-            $fadeOut = New-Object System.Windows.Media.Animation.DoubleAnimation(1.0, 0.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(460)))
+            $fadeIn  = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(560)))
+            $fadeOut = New-Object System.Windows.Media.Animation.DoubleAnimation(1.0, 0.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(560)))
             $inImg.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeIn)
             $outImg.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeOut)
         } else {
@@ -2779,9 +2799,6 @@ try {
             $outImg.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
             $inImg.Opacity = 1.0; $outImg.Opacity = 0.0
         }
-        $isAr = ($s.UiLanguage -eq 'العربية')
-        (Ctrl 'TxtHeroTitle').Text = if ($isAr) { $sc.TitleAr } else { $sc.TitleEn }
-        Highlight-ScenePills
     }
 
     $script:SlideTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -2789,20 +2806,12 @@ try {
     $script:SlideTimer.Add_Tick({
         if (-not $script:AutoCycleOn -or $script:ActiveTab -ne 'Play') { return }
         $script:AutoTickCount++
-        $parent = $progBar.Parent
-        $maxW = if ($parent -and $parent.ActualWidth -gt 10) { $parent.ActualWidth } else { 280.0 }
+        $maxW = 560.0
         $progBar.Width = [math]::Min($maxW, $maxW * ($script:AutoTickCount / [double]$script:AutoDurationT))
         if ($script:AutoTickCount -ge $script:AutoDurationT) { Switch-HeroSlide ($script:HeroSceneIdx + 1) $true }
     })
 
-    (Ctrl 'BtnScenePrev').Add_Click({ Switch-HeroSlide ($script:HeroSceneIdx - 1) $true })
-    (Ctrl 'BtnSceneNext').Add_Click({ Switch-HeroSlide ($script:HeroSceneIdx + 1) $true })
-    (Ctrl 'BtnAutoToggle').Add_Click({
-        $script:AutoCycleOn = -not $script:AutoCycleOn
-        $s.AutoCycle = if ($script:AutoCycleOn) { 'On' } else { 'Off' }
-        (Ctrl 'BtnAutoToggle').Content = if ($script:AutoCycleOn) { '❚❚' } else { '▶' }
-        if ($script:AutoCycleOn) { $script:SlideTimer.Start() } else { $script:SlideTimer.Stop() }
-    })
+    (Ctrl 'HeroCard').Add_MouseLeftButtonUp({ Switch-HeroSlide ($script:HeroSceneIdx + 1) $true })
 
     # === LOCALIZED COMBOBOX HELPERS ===
     function Find-SpecIndex($specs, [string]$key) {
@@ -2833,7 +2842,9 @@ try {
             Populate-Combo (Ctrl 'CbQuickUp')  $LocalizedChoiceSpecs['Upscaler']       ([string]$s.Upscaler)       $isAr
             Populate-Combo (Ctrl 'CbQuickUpQ') $LocalizedChoiceSpecs['UpscaleQuality'] ([string]$s.UpscaleQuality) $isAr
             Populate-Combo (Ctrl 'CbQuickFg')  $LocalizedChoiceSpecs['FrameGen']       ([string]$s.FrameGen)       $isAr
-            Populate-Combo (Ctrl 'CbQuickFps') $LocalizedChoiceSpecs['FrameRate']      ([string]$s.FrameRate)      $isAr
+            Populate-Combo (Ctrl 'CbQuickFps')        $LocalizedChoiceSpecs['FrameRate']  ([string]$s.FrameRate)  $isAr
+            Populate-Combo (Ctrl 'CbQuickDlss5')      $LocalizedChoiceSpecs['Dlss5']      ([string]$s.Dlss5)      $isAr
+            Populate-Combo (Ctrl 'CbQuickDlss5Style') $LocalizedChoiceSpecs['Dlss5Style'] ([string]$s.Dlss5Style) $isAr
 
             $cbCat = Ctrl 'CbModCat'; $oldCat = if ($cbCat.SelectedIndex -ge 0) { $cbCat.SelectedIndex } else { 0 }
             $cbCat.Items.Clear()
@@ -2968,7 +2979,7 @@ try {
         $isAr = ($s.UiLanguage -eq 'العربية')
         $fit = Measure-VramFit $hw $s
         $trackW = (Ctrl 'VramTrackGrid').ActualWidth
-        if ($trackW -lt 100) { $trackW = 820.0 }
+        if ($trackW -lt 100) { $trackW = 290.0 }
         $scale = [math]::Max($fit.EstGB, $fit.TotalGB)
         if ($scale -le 0) { $scale = 12.0 }
 
@@ -3037,10 +3048,9 @@ try {
             (Ctrl 'TxtRailGpu').Text           = "البطاقة ($($hw.VramGB) جيجابايت)"
             (Ctrl 'TxtRailScore').Text         = "$($hw.Score)%"
             (Ctrl 'TxtRailSub').Text           = "$($hw.TierAr) · $($hw.RamGB) جيجابايت رام"
-            (Ctrl 'TxtHeroTitle').Text         = $sc.TitleAr
             (Ctrl 'LblGameFolder').Text        = 'مجلد اللعبة'
             (Ctrl 'BtnBrowse').Content         = 'اختر المجلد...'
-            (Ctrl 'LblQuickCardTitle').Text    = 'الإعدادات السريعة وفحص الذاكرة'
+            (Ctrl 'LblQuickCardTitle').Text    = 'الرسوميات ورفع الدقة و DLSS 5'
             (Ctrl 'BtnAllSettings').Content    = 'جميع الإعدادات ←'
             (Ctrl 'LblQuickPreset').Text       = 'النمط السريع'
             (Ctrl 'LblQuickConsole').Text      = 'ملف الكونسول'
@@ -3054,6 +3064,10 @@ try {
             (Ctrl 'LblQuickDisplay').Text      = 'الدقة ومحرك رفع الدقة'
             (Ctrl 'HintQuickDisplay').Text     = 'اختر دقة الشاشة وتقنية رفع الدقة المناسبة لبطاقتك.'
             (Ctrl 'LblQuickFg').Text           = 'توليد الإطارات وخيارات سريعة'
+            (Ctrl 'LblQuickDlss5').Text        = 'التصيير العصبي DLSS 5'
+            (Ctrl 'BadgeQuickDlss5Key').Text   = 'مفتاح F5 · AMD و NVIDIA'
+            (Ctrl 'HintQuickDlss5').Text       = 'ملاحظة: اضغط مفتاح F5 داخل اللعبة لفتح إعدادات DLSS 5 وتعديل القوة والنمط مباشرة — يعمل على AMD و NVIDIA.'
+            (Ctrl 'BadgeSetDlss5Key').Text     = 'مفتاح F5 · AMD و NVIDIA'
             (Ctrl 'ChkArabicMod').Content      = 'تعريب اللعبة المدمج'
             (Ctrl 'ChkOverlay').Content        = 'عداد الإطارات'
             (Ctrl 'ChkSkipIntro').Content      = 'تخطي المقدمة'
@@ -3071,8 +3085,8 @@ try {
             # 9 Category Section Headers (Arabic — ZERO A-Z letters!)
             (Ctrl 'CatTitleDisplay1').Text = 'الشاشة ودقة العرض';          (Ctrl 'CatSubDisplay1').Text = 'الدقة، نمط النافذة وسقف الإطارات';        (Ctrl 'CatCntDisplay1').Text = '3 خيارات'
             (Ctrl 'CatTitleDisplay2').Text = 'التزامن والسلاسة والعداد';    (Ctrl 'CatSubDisplay2').Text = 'توقيت الإطارات ومنع التمزق والشريط';     (Ctrl 'CatCntDisplay2').Text = '5 خيارات'
-            (Ctrl 'CatTitleUpscale1').Text = 'رفع الدقة وتوليد الإطارات';   (Ctrl 'CatSubUpscale1').Text = 'محرك الترقية ومضاعفة السلاسة والحدة';     (Ctrl 'CatCntUpscale1').Text = '5 خيارات'
-            (Ctrl 'CatTitleUpscale2').Text = 'جسور ونماذج الترقية المتقدمة'; (Ctrl 'CatSubUpscale2').Text = 'خيارات إضافية للبطاقات المدعومة';        (Ctrl 'CatCntUpscale2').Text = '4 خيارات'
+            (Ctrl 'CatTitleUpscale1').Text = 'رفع الدقة و DLSS 5 والإطارات';  (Ctrl 'CatSubUpscale1').Text = 'محرك الترقية ومضاعفة السلاسة و DLSS 5 (مفتاح F5)'; (Ctrl 'CatCntUpscale1').Text = '8 خيارات'
+            (Ctrl 'CatTitleUpscale2').Text = 'جسور ونماذج الترقية المتقدمة'; (Ctrl 'CatSubUpscale2').Text = 'خيارات اختيارية للجسور الخارجية';                  (Ctrl 'CatCntUpscale2').Text = '3 خيارات'
             (Ctrl 'CatTitleQuality').Text  = 'جودة الرسوميات والعالم';      (Ctrl 'CatSubQuality').Text  = 'الإضاءة والخامات والمؤثرات والطقس';      (Ctrl 'CatCntQuality').Text  = '7 خيارات'
             (Ctrl 'CatTitleArabic').Text   = 'التعريب ولغة اللعبة';         (Ctrl 'CatSubArabic').Text   = 'حزمة التعريب المدمجة واختيار الخط';       (Ctrl 'CatCntArabic').Text   = '3 خيارات'
             (Ctrl 'CatTitleInput').Text    = 'التحكم والإدخال السريع';      (Ctrl 'CatSubInput').Text    = 'يد التحكم والماوس وتخطي المقدمة';         (Ctrl 'CatCntInput').Text    = '4 خيارات'
@@ -3095,7 +3109,9 @@ try {
             (Ctrl 'LblLat').Text         = 'تقليل تأخير الاستجابة';     (Ctrl 'DescLat').Text         = 'تلقائي يفعّل تقليل التأخير الآمن والمناسب لنوع بطاقتك.'
             (Ctrl 'LblSharp').Text       = 'حدة ووضوح الصورة';          (Ctrl 'DescSharp').Text       = 'يعزّز تفاصيل الخامات والحواف بعد رفع الدقة.'
             (Ctrl 'LblDlssPreset').Text  = 'نموذج ترقية إنفيديا';       (Ctrl 'DescDlssPreset').Text  = 'يحدّد نموذج الذكاء الاصطناعي لبطاقات إنفيديا. اتركه تلقائياً إن لم تكن متأكداً.'
-            (Ctrl 'LblDlss5').Text       = 'التصيير العصبي المتقدم';    (Ctrl 'DescDlss5').Text       = 'تحسين بصري عصبي تجريبي لبطاقات إنفيديا (يستهلك ذاكرة إضافية).'
+            (Ctrl 'LblDlss5').Text         = 'التصيير العصبي DLSS 5';    (Ctrl 'DescDlss5').Text         = 'يعمل على بطاقات AMD و NVIDIA. ملاحظة: اضغط مفتاح F5 داخل اللعبة لفتح إعداداته وتعديلها مباشرةً.'
+            (Ctrl 'LblDlss5Style').Text    = 'نمط DLSS 5 البصري';       (Ctrl 'DescDlss5Style').Text    = 'اختر طابع الصورة (واقعي، سينمائي، طبيعي أو حيوي) — قابل للتعديل الفوري عبر F5.'
+            (Ctrl 'LblDlss5Strength').Text = 'قوة تأثير DLSS 5';        (Ctrl 'DescDlss5Strength').Text = 'يحدّد شدة التحسين البصري وتفاصيل الخامات — قابل للتعديل الفوري داخل اللعبة عبر F5.'
             (Ctrl 'LblDlssgSm86').Text   = 'مضاعفة إطارات الجيل 20 و30'; (Ctrl 'DescDlssgSm86').Text   = 'جسر اختياري لتشغيل مضاعفة الإطارات على بطاقات إنفيديا الأقدم.'
             (Ctrl 'LblOptiScaler').Text  = 'جسر ترقية وتوليد الإطارات'; (Ctrl 'DescOptiScaler').Text  = 'يحمّل أداة الجسر تلقائياً من مجلد الأدوات قبل بدء الرسوميات.'
 
@@ -3127,7 +3143,7 @@ try {
 
             # Mods & System
             (Ctrl 'ChkEnableMods').Content  = 'تفعيل المودات عند التشغيل'
-            (Ctrl 'TxtModGuide').Text       = 'اختر أي مود للتثبيت المباشر، وأثناء اللعب اضغط الزر الثاني عشر العلوي لتفعيل أو إيقاف المودات فوراً.'
+            (Ctrl 'TxtModGuide').Text       = 'كل مود يعمل بمفتاح تفعيله الأصلي كما صمّمه مطوّره دون أي تعديل على ملفاته — واضغط F12 داخل اللعبة لإدارة المودات (و F5 لإعدادات DLSS 5).'
             (Ctrl 'BtnAddLocalMod').Content = '+ إضافة مود من جهازك'
             (Ctrl 'BtnOpenModsDir').Content = 'فتح مجلد المودات'
             (Ctrl 'LblCatalogMods').Text    = "الدليل ($catCnt)"
@@ -3166,10 +3182,9 @@ try {
             (Ctrl 'TxtRailGpu').Text           = $hw.ShortGpu
             (Ctrl 'TxtRailScore').Text         = "$($hw.Score)%"
             (Ctrl 'TxtRailSub').Text           = "$($hw.VramGB) GB · $($hw.TierEn)"
-            (Ctrl 'TxtHeroTitle').Text         = $sc.TitleEn
             (Ctrl 'LblGameFolder').Text        = 'Game Folder'
             (Ctrl 'BtnBrowse').Content         = 'Select Folder...'
-            (Ctrl 'LblQuickCardTitle').Text    = 'Quick Setup & VRAM Fit'
+            (Ctrl 'LblQuickCardTitle').Text    = 'Graphics, Upscaling & DLSS 5'
             (Ctrl 'BtnAllSettings').Content    = 'All settings →'
             (Ctrl 'LblQuickPreset').Text       = 'Preset'
             (Ctrl 'LblQuickConsole').Text      = 'Console profile'
@@ -3183,6 +3198,10 @@ try {
             (Ctrl 'LblQuickDisplay').Text      = 'Resolution & Upscaler'
             (Ctrl 'HintQuickDisplay').Text     = 'Output resolution, upscaling engine, and internal quality mode.'
             (Ctrl 'LblQuickFg').Text           = 'Frame generation & quick options'
+            (Ctrl 'LblQuickDlss5').Text        = 'DLSS 5 Neural Rendering'
+            (Ctrl 'BadgeQuickDlss5Key').Text   = 'F5 · AMD & NVIDIA'
+            (Ctrl 'HintQuickDlss5').Text       = 'Hotkey note: Press F5 in-game to open & tune DLSS 5 settings live (strength, style, detail) — works on AMD & NVIDIA.'
+            (Ctrl 'BadgeSetDlss5Key').Text     = 'F5 · AMD & NVIDIA'
             (Ctrl 'ChkArabicMod').Content      = 'Arabic Localization'
             (Ctrl 'ChkOverlay').Content        = 'FPS Counter'
             (Ctrl 'ChkSkipIntro').Content      = 'Skip Intro'
@@ -3199,8 +3218,8 @@ try {
             # 9 Category Section Headers (English)
             (Ctrl 'CatTitleDisplay1').Text = 'Screen & Output';                (Ctrl 'CatSubDisplay1').Text = 'Resolution, window mode & framerate limit';  (Ctrl 'CatCntDisplay1').Text = '3 options'
             (Ctrl 'CatTitleDisplay2').Text = 'Sync, Pacing & Overlay';         (Ctrl 'CatSubDisplay2').Text = 'VSync, frame pacing & performance HUD';       (Ctrl 'CatCntDisplay2').Text = '5 options'
-            (Ctrl 'CatTitleUpscale1').Text = 'Upscaling & Frame Generation';   (Ctrl 'CatSubUpscale1').Text = 'FSR / DLSS / XeSS, Frame Gen & sharpening';  (Ctrl 'CatCntUpscale1').Text = '5 options'
-            (Ctrl 'CatTitleUpscale2').Text = 'Advanced Models & Bridges';      (Ctrl 'CatSubUpscale2').Text = 'Optional DLSS 5, sm86 & OptiScaler hooks';   (Ctrl 'CatCntUpscale2').Text = '4 options'
+            (Ctrl 'CatTitleUpscale1').Text = 'Upscaling, Frame Gen & DLSS 5';  (Ctrl 'CatSubUpscale1').Text = 'FSR / DLSS / XeSS, Frame Gen & DLSS 5 (F5)'; (Ctrl 'CatCntUpscale1').Text = '8 options'
+            (Ctrl 'CatTitleUpscale2').Text = 'Optional External Bridges';      (Ctrl 'CatSubUpscale2').Text = 'DLSS preset, dlssg_for_sm86 & OptiScaler';   (Ctrl 'CatCntUpscale2').Text = '3 options'
             (Ctrl 'CatTitleQuality').Text  = 'Graphics & World Quality';       (Ctrl 'CatSubQuality').Text  = 'Console profile, RT, textures & effects';     (Ctrl 'CatCntQuality').Text  = '7 options'
             (Ctrl 'CatTitleArabic').Text   = 'Arabic Localization & Language'; (Ctrl 'CatSubArabic').Text   = 'Built-in Arabic translation & font atlas';    (Ctrl 'CatCntArabic').Text   = '3 options'
             (Ctrl 'CatTitleInput').Text    = 'Controls & Fast Input';          (Ctrl 'CatSubInput').Text    = 'Gamepad, prompts, raw mouse & intro skip';    (Ctrl 'CatCntInput').Text    = '4 options'
@@ -3222,7 +3241,9 @@ try {
             (Ctrl 'LblLat').Text         = 'Low Latency';               (Ctrl 'DescLat').Text         = 'Auto enables safe GPU latency reduction (Anti-Lag 2 or NVIDIA Reflex).'
             (Ctrl 'LblSharp').Text       = 'Image Sharpening';          (Ctrl 'DescSharp').Text       = 'Sharpens fine texture edges after upscaling.'
             (Ctrl 'LblDlssPreset').Text  = 'DLSS Model Preset';         (Ctrl 'DescDlssPreset').Text  = 'Selects NVIDIA DLSS neural model (K is lighter on older RTX 20/30 cards).'
-            (Ctrl 'LblDlss5').Text       = 'DLSS 5 Neural Rendering';   (Ctrl 'DescDlss5').Text       = 'Experimental NVIDIA neural enhancer (~0.8 GB extra VRAM).'
+            (Ctrl 'LblDlss5').Text         = 'DLSS 5 Neural Rendering';   (Ctrl 'DescDlss5').Text         = 'Works on both AMD & NVIDIA GPUs (NGX/openNR on RTX, Compute NR on AMD/Intel). Note: Press F5 in-game for live settings.'
+            (Ctrl 'LblDlss5Style').Text    = 'DLSS 5 Style Preset';       (Ctrl 'DescDlss5Style').Text    = 'Visual tone profile (Natural, Photoreal, Cinematic, or Vivid) — editable live via F5.'
+            (Ctrl 'LblDlss5Strength').Text = 'DLSS 5 Strength';           (Ctrl 'DescDlss5Strength').Text = 'Overall neural enhancement strength (25%–150%) — editable live in-game via F5.'
             (Ctrl 'LblDlssgSm86').Text   = 'dlssg_for_sm86 (RTX 20/30)';(Ctrl 'DescDlssgSm86').Text   = 'Optional pre-D3D12 bridge enabling DLSS Frame Gen on RTX 20/30 GPUs.'
             (Ctrl 'LblOptiScaler').Text  = 'OptiScaler Bridge';         (Ctrl 'DescOptiScaler').Text  = 'Loads OptiScaler automatically before D3D12 init from mods\\tools\\optiscaler.'
 
@@ -3253,7 +3274,7 @@ try {
             (Ctrl 'LblExtra').Text       = 'Extra Environment Flags';        (Ctrl 'DescExtra').Text       = 'Advanced overrides separated by semicolons (e.g. LARP_STALL_S=0).'
 
             (Ctrl 'ChkEnableMods').Content  = 'Enable Mods on Launch'
-            (Ctrl 'TxtModGuide').Text       = 'Install mods in 1 click — press F12 inside the game anytime to toggle or hot-load mods live.'
+            (Ctrl 'TxtModGuide').Text       = 'Every mod runs unmodified with its own original native hotkey — press F12 in-game to manage mods (and F5 for DLSS 5 settings).'
             (Ctrl 'BtnAddLocalMod').Content = '+ Add Local Mod'
             (Ctrl 'BtnOpenModsDir').Content = 'Open Mods Folder'
             (Ctrl 'LblCatalogMods').Text    = "Catalog ($catCnt)"
@@ -3287,7 +3308,6 @@ try {
         $playTxt = $playBtn.Template.FindName('TxtPlayBtn', $playBtn)
         if ($playTxt) { $playTxt.Text = if ($isAr) { '▶   تشغيل اللعبة' } else { '▶   PLAY GAME' } }
 
-        Rebuild-ScenePills
         Update-PageHeader
         Refresh-HardwareHeader
     }
@@ -3426,7 +3446,9 @@ try {
             (Ctrl 'CbQuickUp').SelectedIndex  = Find-SpecIndex $LocalizedChoiceSpecs['Upscaler']       ([string]$s.Upscaler)
             (Ctrl 'CbQuickUpQ').SelectedIndex = Find-SpecIndex $LocalizedChoiceSpecs['UpscaleQuality'] ([string]$s.UpscaleQuality)
             (Ctrl 'CbQuickFg').SelectedIndex  = Find-SpecIndex $LocalizedChoiceSpecs['FrameGen']       ([string]$s.FrameGen)
-            (Ctrl 'CbQuickFps').SelectedIndex = Find-SpecIndex $LocalizedChoiceSpecs['FrameRate']      ([string]$s.FrameRate)
+            (Ctrl 'CbQuickFps').SelectedIndex        = Find-SpecIndex $LocalizedChoiceSpecs['FrameRate']  ([string]$s.FrameRate)
+            (Ctrl 'CbQuickDlss5').SelectedIndex      = Find-SpecIndex $LocalizedChoiceSpecs['Dlss5']      ([string]$s.Dlss5)
+            (Ctrl 'CbQuickDlss5Style').SelectedIndex = Find-SpecIndex $LocalizedChoiceSpecs['Dlss5Style'] ([string]$s.Dlss5Style)
 
             (Ctrl 'ChkArabicMod').IsChecked          = ($s.ArabicMod -eq 'On')
             (Ctrl 'ChkArabicModSet').IsChecked       = ($s.ArabicMod -eq 'On')
@@ -3451,7 +3473,6 @@ try {
 
             (Ctrl 'TxtGameDir').Text          = $s.GameDir
             (Ctrl 'TxtExtra').Text            = $s.Extra
-            (Ctrl 'BtnAutoToggle').Content    = if ($script:AutoCycleOn) { '❚❚' } else { '▶' }
         } finally { $script:Suppress = $false }
     }
 
@@ -3604,8 +3625,12 @@ try {
         'CbUpscaleQuality' = 'CbQuickUpQ'
         'CbQuickFg'        = 'CbFrameGen'
         'CbFrameGen'       = 'CbQuickFg'
-        'CbQuickFps'       = 'CbFrameRate'
-        'CbFrameRate'      = 'CbQuickFps'
+        'CbQuickFps'        = 'CbFrameRate'
+        'CbFrameRate'       = 'CbQuickFps'
+        'CbQuickDlss5'      = 'CbDlss5'
+        'CbDlss5'           = 'CbQuickDlss5'
+        'CbQuickDlss5Style' = 'CbDlss5Style'
+        'CbDlss5Style'      = 'CbQuickDlss5Style'
     }
     $script:CheckMirrors = @{
         'ChkArabicMod'    = 'ChkArabicModSet'
@@ -3825,17 +3850,6 @@ try {
             $idx = (Ctrl 'LstCatalogMods').SelectedIndex
             if ($idx -lt 0 -or $idx -ge $script:FilteredCatalog.Count) { return }
             $m = $script:FilteredCatalog[$idx]
-            if ($m.compat -eq 'builtin' -and $m.id -eq 'dlss5-neural-rendering') {
-                $s.Dlss5 = if ($s.Dlss5 -eq 'Off') { 'On (75%)' } else { 'Off' }
-                Load-Form; Refresh-UI
-                if (-not $SmokeTest -and -not $CaptureOut) { try { Save-Settings $s } catch {} }
-                (Ctrl 'TxtModStatus').Text = if ($s.Dlss5 -ne 'Off') {
-                    if ($isAr) { 'تم تفعيل التصيير العصبي المتقدم في الإعدادات.' } else { 'Enabled DLSS 5 Neural Rendering (75%) in Settings.' }
-                } else {
-                    if ($isAr) { 'تم إيقاف التصيير العصبي المتقدم.' } else { 'Disabled DLSS 5 Neural Rendering.' }
-                }
-                return
-            }
             (Ctrl 'TxtModStatus').Text = if ($isAr) { 'جارٍ تنزيل وتثبيت المود...' } else { "Downloading and installing $($m.name)..." }
             [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
             $res = Download-AndInstallCatalogMod $m $isAr
@@ -3944,23 +3958,29 @@ try {
         $isAr = ($s.UiLanguage -eq 'العربية')
         $txt = if ($isAr) {
 @"
-مركز التحكم الموحّد داخل اللعبة:
-  الزر العاشر العلوي  : فتح مركز التحكم الموحّد (العرض · الرسوميات · المودات · الأدوات)
-  الزر الثاني عشر     : فتح تبويب المودات مباشرة (تفعيل وتشغيل فوري)
+إعدادات DLSS 5 المباشرة (AMD و NVIDIA):
+  F5  : فتح وتعديل إعدادات DLSS 5 مباشرة (تشغيل/إيقاف · الدقة · النمط · القوة · التفاصيل · الإضاءة · حماية البشرة)
+
+مركز التحكم والمودات:
+  F10 : فتح مركز التحكم الموحّد (العرض · الرسوميات · DLSS 5 · المودات · الأدوات)
+  F12 : قائمة المودات (كل مود يعمل بمفتاح تفعيله الأصلي دون أي تعديل على ملفاته)
 
 اختصارات سريعة:
-  الزر الثالث العلوي  : عداد الأداء والإطارات
-  الزر السادس العلوي  : اختبار الأداء السريع (30 ثانية)
-  الزر السابع العلوي  : منظور الشخص الأول
-  الزر الثامن العلوي  : توسيط كاميرا السيارة
-  الزر التاسع العلوي  : إعادة ضبط الإضاءة والظلال
-  الزر الحادي عشر     : قفل وفك قفل مؤشر الماوس
+  F3  : عداد الأداء والإطارات
+  F6  : اختبار الأداء السريع (30 ثانية)
+  F7  : منظور الشخص الأول
+  F8  : توسيط كاميرا السيارة
+  F9  : إعادة ضبط الإضاءة والظلال
+  F11 : قفل وفك قفل مؤشر الماوس
 "@
         } else {
 @"
-UNIFIED IN-GAME HUB:
-  F10      : Open Unified Hub (Display · Graphics · Mods · Tools)
-  F12      : Jump Straight to Live Mods Tab
+DLSS 5 LIVE SETTINGS (AMD & NVIDIA):
+  F5       : Open DLSS 5 Neural Rendering Live Panel (On/Off · Scale · Style · Strength · Micro-Detail · Tone · Skin)
+
+UNIFIED HUB & MODS (MODS KEEP ORIGINAL HOTKEYS):
+  F10      : Open Unified Hub (Display · Graphics · DLSS 5 · Mods · Tools)
+  F12      : Live Mods Manager (every mod activates via its own unmodified native key)
 
 Direct Shortcuts:
   F3       : Toggle FPS & Performance HUD
@@ -4010,7 +4030,7 @@ Direct Shortcuts:
             Write-Output "SHOT_OK: $outPath (${w}x${h})"
         }
         $base = $CaptureOut -replace '\.png$',''
-        $progBar.Width = 140
+        $progBar.Width = 240
         # 1) Arabic Play (Spacious 1220x780 + 242px Bright Official Art + Crisp 256px Logo)
         $s.UiLanguage = 'العربية'; Populate-LocalizedCombos; Load-Form; Switch-HeroSlide 0 $false; Switch-Tab 'Play'; Refresh-UI
         Save-Shot "$base-play-ar.png"

@@ -1,4 +1,4 @@
-# ViceCore — Windows x64 Xbox Series (Scarlett) GDK & D3D12 Runtime (`v1.3.1`)
+# ViceCore — Windows x64 Xbox Series (Scarlett) GDK & D3D12 Runtime (`v1.3.2`)
 
 **ViceCore** is an open-source (`GPL-3.0-or-later`) Windows x64 **Xbox Series X|S (Scarlett / Gen9)** GDK compatibility layer, **RDNA2 shader recompiler**, and bilingual desktop launcher written in Rust. It translates console **PE32+** executables, **`d3d12_xs`** graphics command lists, **`xgameruntime` / `KernelX` / `XMem`** calls, **`DirectStorage` / `BCPack`** streams, and **`XMA2` / Opus** audio natively onto **Windows 10/11 DirectX 12** with Hardware DXR 1.1.
 
@@ -8,7 +8,7 @@
 
 ## Quick Start (Packaged Release)
 
-1. Download **`ViceCore-v1.3.1.zip`** and **`ViceCore-v1.3.1-SHA256SUMS.txt`** from [GitHub Releases](https://github.com/vicecore1/ViceCore/releases/latest).
+1. Download **`ViceCore-v1.3.2.zip`** and **`ViceCore-v1.3.2-SHA256SUMS.txt`** from [GitHub Releases](https://github.com/vicecore1/ViceCore/releases/latest).
 2. Extract the archive to an SSD (keep the full folder structure intact).
 3. Double-click **`ViceCore.cmd`** at the root of the extracted folder.
 4. Click **Select Folder...** and choose your title folder containing `MicrosoftGame.Config`.
@@ -28,11 +28,11 @@
 | **XMA2 & Opus Audio Pipeline** | `crates/larp-formats`, `crates/larp-hle` | ✅ Implemented | Multi-threaded `XMA2` & Opus decoding with 1 ms timer preservation across EcoQoS fallbacks and configurable DSP reverb |
 | **Upscalers & Frame Generation** | `crates/larp-gpu`, `apps/larp` | ✅ Implemented | AMD FSR 3.1 / FSR 4 + async Present-Queue FSR FG, NVIDIA DLSS SR / DLSS 5 Neural Rendering / DLSS FG & MFG (`2x`–`4x`), Intel XeSS 2 + XeSS FG (`2x`), opt-in `dlssg_for_sm86` & `OptiScaler` |
 | **In-Game Hub, Mods & Localization** | `crates/larp-hle`, `crates/larp-gpu` | ✅ Implemented | Unified 4-tab `F10` Hub, `F12` Live Mods Manager (`.dll`/`.asi`/`.luau`), `F6` 30s benchmark scorecard, `F3` perf overlay, non-destructive Arabic RTL hook |
-| **Sidebar Desktop Launcher** | `ViceCore.cmd`, `launcher/vicecore.ps1` | ✅ Implemented | Clean sidebar shell with Live Facts strip, live **Approx. VRAM fit** bar + **Trim to fit / Undo**, 5 simplified Settings sub-tabs (40 plain-language controls), 75-mod catalog, pure Arabic/English (`~2 ms` Settings tab) |
+| **Sidebar Desktop Launcher** | `ViceCore.cmd`, `launcher/vicecore.ps1` | ✅ Implemented | Clean sidebar shell with Live Facts strip, live **Approx. VRAM fit** bar + **Trim to fit / Undo**, 5 simplified Settings sub-tabs (40 plain-language controls), 74-mod catalog, pure Arabic/English (`~2 ms` Settings tab) |
 
 ---
 
-## Key Engineering Improvements in `v1.3.1`
+## Key Engineering Improvements in `v1.3.2`
 
 ### 1. Zero-Cache-Rebuild Runtime & GPU Stability Upgrades
 - **Parallel Burst Buffer-View Remake (`crates/larp-gpu/src/heappass.rs`, `draw.rs`):** Remakes bursts of 64+ heap buffer views concurrently across CPU helper threads (`LARP_HEAP_PASS_HELPERS`, enabled by default) paired with our 64-stripe `made_locks`, eliminating weapon-draw stutters in combat.
@@ -43,9 +43,15 @@
 - **Windows 11 EcoQoS Opt-Out (`crates/larp-hle/src/runtime.rs`):** Opts out of `PROCESS_POWER_THROTTLING_EXECUTION_SPEED` while preserving the 1 ms mixer timer resolution opt-out (`LARP_DISABLE_ECOQOS=0` reverts).
 - **SplitMix64 Texture Worker Sharding & DirectStorage Worker Clamping (`texevents.rs`, `dstorage.rs`):** Eliminates 64 KiB-aligned texture shard collisions and clamps DirectStorage workers cleanly on 6–7 thread CPUs.
 - **In-Game Photo Mode Screenshots (`crates/larp-gpu/src/capture.rs`, `crates/larp-hle/src/modules/display.rs`):** Implements `XAppCaptureTakeScreenshot` saving full-resolution PNGs to `%USERPROFILE%\Pictures\ViceCore` (or `LARP_SCREENSHOTS_DIR`).
-- **Non-Invalidating Warm Pipeline Manifest (`VCMANF01`):** Keeps all new `v1.3.1` runtime environment variables inside `RUNTIME_ONLY` in `pipeline/manifest.rs` so existing shader caches stay 100% valid.
+- **Non-Invalidating Warm Pipeline Manifest (`VCMANF01`):** Keeps all new `v1.3.2` runtime environment variables inside `RUNTIME_ONLY` in `pipeline/manifest.rs` so existing shader caches stay 100% valid.
 
-### 2. Spacious, Crash-Free Categorized Sidebar Launcher (`v1.3.1`)
+### 2. Cross-Vendor DLSS 5 Neural Rendering (`F5`) & Full `16:9` Launcher (`v1.3.2`)
+- **Cross-Vendor DLSS 5 Option (AMD, NVIDIA & Intel):** Works automatically via signed NVIDIA NGX / pinned `openNR` on RTX GPUs or via the built-in D3D12 Compute Neural-Style Rendering pass (`crates/larp-gpu/src/dlss/nr/shader.hlsl`, `g_mode = 2`: edge-preserving multi-scale micro-structure, local bilateral tone mapping, YCbCr skin-tone preservation, and 4 style profiles) on AMD Radeon (RDNA2/3/4), Intel Arc, and any DX12 GPU. Also includes optional pre-D3D12 `LARP_DLSS_NR_AMD=1` support for external AMD HIP runtimes.
+- **Dedicated `F5` Live In-Game Settings Panel:** Press **`F5`** anytime in-game to open the dedicated DLSS 5 panel and tune On/Off, working resolution (`100% / 75% / 50%`), Style (`Natural / Photoreal / Cinematic / Vivid`), Strength (`0%–150%`), Micro-Detail, Dynamic Lighting, and Skin Protection live with zero shader cache rebuild.
+- **Unmodified Native Mod Hotkeys:** DLSS 5 is a first-class Graphics option (not a mod); every installed `.dll`/`.asi`/`.luau` mod runs unmodified with its own original activation hotkey.
+- **Full `16:9` Uncropped Showcase (`560×315`, zero navigation bar clutter)** paired with a side-by-side Live Status + Approx. VRAM Fit + Preset card.
+
+### 3. Spacious, Crash-Free Categorized Sidebar Architecture
 - **Zero-Crash Event Architecture:** Eliminated PowerShell 5.1 ThreadPool runspace crashes on the System tab (replaced with isolated async `[PowerShell]::Create()` polling) and `.GetNewClosure()` mirror scope traps on quick controls, backed by a global `Dispatcher.UnhandledException` guard (`33/33` buttons, `31/31` combos, `20/20` switches stress-tested with `0` errors).
 - **Spacious Cohesive Design (`1220x780`, resizable + maximize):** Refined matte obsidian slate palette (`#0D0E13` / `#14161E` / `#1B1E28`) with a single unified sunset accent, razor-sharp `256x256` decoded brand emblem, prominent `224 px` bright artwork auto-showcase, and live **Approx. VRAM fit** bar with **Trim to fit / Undo**.
 - **9 Categorized Settings Sections:** All 40 controls are grouped inside 9 clearly titled Category Cards (each with an accent bar, title, subtitle, and option count) filterable via `All` + 5 instant group pills in pure Arabic and pure English (`~2 ms` tab switch).
@@ -76,11 +82,11 @@
 - Rust stable toolchain (`x86_64-pc-windows-msvc`) + Visual Studio Build Tools
 - DirectX 12 GPU with **Hardware DXR 1.1** (AMD RX 6000/7000/9000, NVIDIA RTX 2000–5000, Intel Arc A/B)
 
-### Unit Tests (`649 tests passing`)
+### Unit Tests (`650 tests passing`)
 ```powershell
 cargo test --workspace
 ```
-Verified test suite status: **`649 passed, 0 failed`** across 21 workspace test targets (including `pipeline::manifest`, `pipeline::make`, `barriers`, `ownedslab`, `texevents`, `indirect`, `dstorage`, `runtime`, `display`, `overlay::bench`, `larp-core`, and `larp-shader` DXIL lowering unit tests).
+Verified test suite status: **`650 passed, 0 failed`** across 21 workspace test targets (including `pipeline::manifest`, `pipeline::make`, `barriers`, `ownedslab`, `texevents`, `indirect`, `dstorage`, `runtime`, `display`, `overlay::bench`, `larp-core`, and `larp-shader` DXIL lowering unit tests).
 
 ### Reproducible Release Build (`Fat-LTO`, `x86-64-v3`)
 ```powershell
