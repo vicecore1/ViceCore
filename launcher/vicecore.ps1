@@ -1,4 +1,4 @@
-﻿# ViceCore v1.3.2 - PC Runtime Launcher (Full 16:9 Artwork · Cross-Vendor DLSS 5 Option [F5] · Zero-Crash Engine)
+﻿# ViceCore v1.3.3 - PC Runtime Launcher (Full 16:9 Artwork · Cross-Vendor DLSS 5 [F5] · Crisp Overlay · Full Pre-Compile)
 param(
     [switch]$NoGui,
     [switch]$SmokeTest,
@@ -36,7 +36,7 @@ $LogoPath    = Join-Path $Assets 'gtavi-logo.png'
 $CacheDir    = Join-Path $Root 'cache'
 $DataDir     = Join-Path $Root 'data'
 $LogsDir     = Join-Path $Root 'logs'
-$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.3.2' }
+$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.3.3' }
 
 $XessUrl          = 'https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip'
 $XessSha          = '88B8A373F30E33F3558A77A93E634F11B8132FC3047EA1A8EDEEAD32B8471990'
@@ -501,6 +501,10 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='Verify'; Ar='فحص وإصلاح تلقائي';     En='Verify & Repair' },
         @{ Key='Off';    Ar='إيقاف (فحص كامل دائماً)'; En='Off (Full Scan)' }
     )
+    PipelineHold = @(
+        @{ Key='Full'; Ar='كامل قبل الدخول (بدون طابور · موصى به)'; En='Full Pre-Compile (0 Queued · Recommended)' },
+        @{ Key='Fast'; Ar='دخول سريع (استكمال بالخلفية · 4 أنوية)';  En='Fast Start (Background · 4 Threads)' }
+    )
 }
 
 $ModCategorySpecs = @(
@@ -568,6 +572,7 @@ function Get-OptimalDefaults($hw) {
         SubrenderWorkers   = 'Auto'
         RebarLockFree      = 'On'
         WarmManifest       = 'On'
+        PipelineHold       = 'Full'
         ECoreOffload       = 'On'
         HeroScene          = '0'
         AutoCycle          = 'On'
@@ -1040,9 +1045,15 @@ function Get-Launch($hw, $s) {
     if ($hw.Gen -eq 'RDNA2') { $e.LARP_HEAP_FIRST_LANE = '1'; $e.LARP_MESH_COUNTS = 'exact' }
     if ($s.Overlay -eq 'On') { $e.LARP_PERF_OVERLAY = '1' }
 
-    # Core v1.3.0 Engine Settings (all runtime-only — zero cache rebuild!)
-    $e.LARP_PIPELINE_HOLD = 'drawn'; $e.LARP_KEEP_DRAWN = '1'; $e.LARP_PIPELINE_WAIT_MS = '4'
-    $e.LARP_PIPELINE_BACKGROUND_THREADS = '1'; $e.LARP_DEFER_LISTS = '1'
+    # Core v1.3.3 Engine Settings (all runtime-only — zero cache rebuild!)
+    # Full Pre-Compile (default): finishes ALL pipelines at the menu before entering gameplay (0 queued in game, rock-solid 1% lows).
+    if ($s.PipelineHold -eq 'Fast') {
+        $e.LARP_PIPELINE_HOLD = 'drawn'; $e.LARP_KEEP_DRAWN = '1'; $e.LARP_PIPELINE_WAIT_MS = '4'
+        $e.LARP_PIPELINE_BACKGROUND_THREADS = '4'
+    } else {
+        $e.LARP_PIPELINE_HOLD = 'all'; $e.LARP_KEEP_DRAWN = '1'
+    }
+    $e.LARP_DEFER_LISTS       = '1'
     $e.LARP_REBAR_LOCKFREE    = if ($s.RebarLockFree -eq 'Off') { '0' } else { '1' }
     $e.LARP_WARM_MANIFEST     = switch ($s.WarmManifest) { 'Verify'{'verify'} 'Off'{'0'} default{'1'} }
     $e.LARP_HEAP_PASS_HELPERS = if ($s.HeapPassHelpers -eq 'Off') { '0' } else { '1' }
@@ -2422,7 +2433,7 @@ try {
                           <TextBlock x:Name="CatSubEngine2" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                         <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
-                          <TextBlock x:Name="CatCntEngine2" Text="5" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
+                          <TextBlock x:Name="CatCntEngine2" Text="6" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
                       </Grid>
                       <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,10">
@@ -2437,6 +2448,12 @@ try {
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
                               <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblManifest" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescManifest" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
                               <ComboBox x:Name="CbWarmManifest" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblPipelineHold" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescPipelineHold" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbPipelineHold" Grid.Column="1"/>
                             </Grid>
                           </Border>
                           <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
@@ -3091,7 +3108,7 @@ try {
             (Ctrl 'CatTitleArabic').Text   = 'التعريب ولغة اللعبة';         (Ctrl 'CatSubArabic').Text   = 'حزمة التعريب المدمجة واختيار الخط';       (Ctrl 'CatCntArabic').Text   = '3 خيارات'
             (Ctrl 'CatTitleInput').Text    = 'التحكم والإدخال السريع';      (Ctrl 'CatSubInput').Text    = 'يد التحكم والماوس وتخطي المقدمة';         (Ctrl 'CatCntInput').Text    = '4 خيارات'
             (Ctrl 'CatTitleEngine1').Text  = 'تسريع الرسوميات والأداء';     (Ctrl 'CatSubEngine1').Text  = 'تحسينات المعالجة ومنع التقطيع والخنق';    (Ctrl 'CatCntEngine1').Text  = '4 خيارات'
-            (Ctrl 'CatTitleEngine2').Text  = 'الخيوط والذاكرة والتشغيل';    (Ctrl 'CatSubEngine2').Text  = 'توزيع الأنوية والشيدرات والمتغيرات';      (Ctrl 'CatCntEngine2').Text  = '5 خيارات'
+            (Ctrl 'CatTitleEngine2').Text  = 'الخيوط والذاكرة والتشغيل';    (Ctrl 'CatSubEngine2').Text  = 'توزيع الأنوية والشيدرات والمتغيرات';      (Ctrl 'CatCntEngine2').Text  = '6 خيارات'
 
             # Settings Labels + Plain 1-Line Arabic Descriptions (ZERO A-Z letters!)
             (Ctrl 'LblRes').Text         = 'دقة العرض';                 (Ctrl 'DescRes').Text         = 'دقة الصورة النهائية على شاشتك. دقة 1080 أخف على بطاقات 8 جيجابايت.'
@@ -3137,6 +3154,7 @@ try {
             (Ctrl 'LblEcoQos').Text      = 'منع خنق طاقة المعالج';      (Ctrl 'DescEcoQos').Text      = 'يمنع ويندوز 11 من خفض سرعة خيوط اللعبة والصوت تلقائياً.'
             (Ctrl 'LblSubrender').Text   = 'خيوط تصيير المشهد';         (Ctrl 'DescSubrender').Text   = 'عدد الخيوط التي تجهّز المشهد. تلقائي يضبط العدد الأنسب لمعالجك.'
             (Ctrl 'LblManifest').Text    = 'فهرس الشيدرات السريع';      (Ctrl 'DescManifest').Text    = 'يتخطّى إعادة فحص الشيدرات المحفوظة لتسريع التشغيل بدرجة كبيرة.'
+            (Ctrl 'LblPipelineHold').Text = 'تجميع الشيدرات قبل الدخول'; (Ctrl 'DescPipelineHold').Text = 'يُنهي جميع الشيدرات في القائمة قبل بدء اللعب لمنع طابور الانتظار والتقطيع.'
             (Ctrl 'LblRebar').Text       = 'كتابة سريعة مباشرة للذاكرة'; (Ctrl 'DescRebar').Text      = 'يقلل تأخير نقل البيانات إلى ذاكرة البطاقة بدون أقفال متكررة.'
             (Ctrl 'LblECore').Text       = 'توزيع مهام الخلفية للأنوية'; (Ctrl 'DescECore').Text      = 'ينقل المهام الثانوية للأنوية الموفّرة في المعالجات الهجينة.'
             (Ctrl 'LblExtra').Text       = 'متغيرات متقدمة إضافية';     (Ctrl 'DescExtra').Text       = 'للمستخدمين المتقدمين فقط: متغيرات بيئة مفصولة بفاصلة منقوطة.'
@@ -3224,7 +3242,7 @@ try {
             (Ctrl 'CatTitleArabic').Text   = 'Arabic Localization & Language'; (Ctrl 'CatSubArabic').Text   = 'Built-in Arabic translation & font atlas';    (Ctrl 'CatCntArabic').Text   = '3 options'
             (Ctrl 'CatTitleInput').Text    = 'Controls & Fast Input';          (Ctrl 'CatSubInput').Text    = 'Gamepad, prompts, raw mouse & intro skip';    (Ctrl 'CatCntInput').Text    = '4 options'
             (Ctrl 'CatTitleEngine1').Text  = 'GPU & Engine Optimizations';     (Ctrl 'CatSubEngine1').Text  = 'Parallel helpers, barriers & Win11 EcoQoS';   (Ctrl 'CatCntEngine1').Text  = '4 options'
-            (Ctrl 'CatTitleEngine2').Text  = 'CPU Threads, Cache & Flags';     (Ctrl 'CatSubEngine2').Text  = 'Worker threads, warm manifest & overrides';   (Ctrl 'CatCntEngine2').Text  = '5 options'
+            (Ctrl 'CatTitleEngine2').Text  = 'CPU Threads, Cache & Flags';     (Ctrl 'CatSubEngine2').Text  = 'Worker threads, warm manifest & overrides';   (Ctrl 'CatCntEngine2').Text  = '6 options'
 
             (Ctrl 'LblRes').Text         = 'Resolution';                (Ctrl 'DescRes').Text         = 'Final output resolution. 1080p is recommended for 8 GB GPUs.'
             (Ctrl 'LblWin').Text         = 'Window Mode';               (Ctrl 'DescWin').Text         = 'Borderless fullscreen gives fast Alt-Tab and smooth presentation.'
@@ -3269,6 +3287,7 @@ try {
             (Ctrl 'LblEcoQos').Text      = 'Disable Windows 11 EcoQoS';      (Ctrl 'DescEcoQos').Text      = 'Prevents Windows 11 from throttling CPU clocks or 1 ms audio timers.'
             (Ctrl 'LblSubrender').Text   = 'Subrender Worker Threads';       (Ctrl 'DescSubrender').Text   = 'Controls parallel scene recording threads (Auto matches your CPU core count).'
             (Ctrl 'LblManifest').Text    = 'Warm Pipeline Manifest';         (Ctrl 'DescManifest').Text    = 'Skips re-hashing cached pipelines on warm startups for instant boot.'
+            (Ctrl 'LblPipelineHold').Text = 'Pipeline Pre-Compile Hold';     (Ctrl 'DescPipelineHold').Text = 'Finishes all queued pipelines at the menu before entering gameplay (0 queued in game, smoother 1% lows).'
             (Ctrl 'LblRebar').Text       = 'Lock-Free ReBAR Direct Writes';  (Ctrl 'DescRebar').Text       = 'Writes announced heap ranges straight into ReBAR VRAM without global mutex stalls.'
             (Ctrl 'LblECore').Text       = 'Hybrid CPU E-Core Offload';      (Ctrl 'DescECore').Text       = 'Pins background DirectStorage and shader workers onto E-cores on hybrid CPUs.'
             (Ctrl 'LblExtra').Text       = 'Extra Environment Flags';        (Ctrl 'DescExtra').Text       = 'Advanced overrides separated by semicolons (e.g. LARP_STALL_S=0).'

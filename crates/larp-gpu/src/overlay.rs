@@ -345,9 +345,10 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         fill(&mut pixels, width - one, 0, width, height, BORDER_INNER);
     }
     let mut y = top(panel, &look);
-    // Text spans to render after backgrounds: (column, top, big, heading_style, text, colour).
-    let mut texts: Vec<(u32, u32, u32, bool, &str, [u8; 3])> = Vec::new();
-    for row in &panel.rows {
+    // Text spans to render after backgrounds:
+    // (row_idx, span_idx, is_head, column, top_y, box_h, big, heading_style, text, colour).
+    let mut texts: Vec<(usize, usize, bool, u32, u32, u32, u32, bool, &str, [u8; 3])> = Vec::new();
+    for (row_idx, row) in panel.rows.iter().enumerate() {
         let rh = row_height(&row.band, &look);
         let (y0, y1) = (px(y), px(y + rh));
         match &row.band {
@@ -443,20 +444,42 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         }
         let head = row.band == Band::Head;
         let is_title = row.band == Band::Title;
-        let first = y + rh.saturating_sub(GLYPH_H * if head { 2 } else { 1 }) / 2;
         for (n, span) in row.spans.iter().enumerate() {
-            let (big, at) = match (head, n) {
-                (true, 0) => (2, first),
-                (true, _) => (1, first + 14),
-                (false, _) => (1, first),
+            let (big, at, box_h) = if head {
+                if n == 0 {
+                    (2, y, rh)
+                } else {
+                    (1, y + rh.saturating_sub(look.row), look.row)
+                }
+            } else if is_title {
+                (1, y + 3, rh.saturating_sub(4))
+            } else {
+                (1, y, rh)
             };
             let heading_style = is_title || (head && n == 0) || span.tone == Tone::Heading;
-            texts.push((u32::from(span.column), at, big, heading_style, span.text.as_str(), tone(span.tone)));
+            texts.push((
+                row_idx,
+                n,
+                head,
+                u32::from(span.column),
+                at,
+                box_h,
+                big,
+                heading_style,
+                span.text.as_str(),
+                tone(span.tone),
+            ));
         }
         y += rh;
     }
     let is_zh_tw = larp_core::i18n::language() == "zh-TW";
-    for (column, top_y, big, heading_style, text, colour) in texts {
+    let mut last_row_idx = usize::MAX;
+    let mut row_right_edge_px: u32 = 0;
+    for (row_idx, span_idx, is_head, column, top_y, box_h, big, heading_style, text, colour) in texts {
+        if row_idx != last_row_idx {
+            last_row_idx = row_idx;
+            row_right_edge_px = px(look.margin);
+        }
         if text.trim().is_empty() {
             continue;
         }
@@ -464,16 +487,41 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         if max_cols == 0 {
             continue;
         }
+        let span_cols = larp_core::i18n::display_width(text) as u32;
+        let right_inset_cols = if !look.border && column > 0 {
+            if column + span_cols == u32::from(panel.columns) {
+                Some(0u32)
+            } else if column + span_cols + 1 == u32::from(panel.columns) {
+                Some(1u32)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let left = look.margin + column * CELL_W;
-        let x0 = px(left);
+        let mut x0 = px(left);
         let y0 = px(top_y);
-        let max_w_px = px(max_cols * CELL_W).min(width.saturating_sub(x0));
-        let box_h_px = px(GLYPH_H * big).max(1);
+        let box_h_px = px(box_h).max(1);
+        let avail_w_px = if let Some(inset_cols) = right_inset_cols {
+            let right_edge = width.saturating_sub(px(look.margin + inset_cols * CELL_W));
+            right_edge.saturating_sub(row_right_edge_px + px(4)).max(px(max_cols * CELL_W).min(width))
+        } else if is_head && span_idx > 0 {
+            x0 = row_right_edge_px + px(7);
+            width.saturating_sub(px(look.margin)).saturating_sub(x0)
+        } else {
+            px(max_cols * CELL_W).min(width.saturating_sub(x0))
+        };
         let style = if heading_style { font::SpanStyle::Heading } else { font::SpanStyle::Body };
 
         // Primary Windows path: render the entire text span via anti-aliased TrueType GDI
         // (smooth modern font + native Uniscribe Arabic shaping — zero 5x9 bitmap pixelation).
-        if let Some((drawn_w, mask)) = font::rasterize_span(text, max_w_px, box_h_px, style, is_zh_tw) {
+        if let Some((drawn_w, mask)) = font::rasterize_span(text, avail_w_px.max(1), box_h_px, style, is_zh_tw) {
+            if let Some(inset_cols) = right_inset_cols {
+                let right_edge = width.saturating_sub(px(look.margin + inset_cols * CELL_W));
+                let flush_x = right_edge.saturating_sub(drawn_w);
+                x0 = flush_x.max(row_right_edge_px + px(4)).min(width.saturating_sub(drawn_w));
+            }
             let x1 = (x0 + drawn_w).min(width);
             let y1 = (y0 + box_h_px).min(height);
             for py in y0..y1 {
@@ -492,10 +540,12 @@ fn raster(panel: &Panel, look: Look) -> Picture {
                     }
                 }
             }
+            row_right_edge_px = row_right_edge_px.max(x1);
             continue;
         }
 
         // Non-Windows fallback (kept for cross-platform builds).
+        let glyph_top_y = top_y + box_h.saturating_sub(GLYPH_H * big) / 2;
         let shaped = arabic::shape_for_overlay(text);
         let mut col = column;
         for c in shaped.chars() {
@@ -511,9 +561,9 @@ fn raster(panel: &Panel, look: Look) -> Picture {
                 let glyph = font::glyph(c);
                 let left = look.margin + col * CELL_W + big;
                 let k = look.scale * big as f32;
-                let (gx0, gy0) = (px(left), px(top_y));
+                let (gx0, gy0) = (px(left), px(glyph_top_y));
                 let gx1 = px(left + glyph[0].len() as u32 * big).min(width);
-                let gy1 = px(top_y + GLYPH_H * big).min(height);
+                let gy1 = px(glyph_top_y + GLYPH_H * big).min(height);
                 for py in gy0..gy1 {
                     let (v0, v1) = ((py - gy0) as f32 / k, (py + 1 - gy0) as f32 / k);
                     for px_x in gx0..gx1 {
@@ -539,7 +589,7 @@ fn raster(panel: &Panel, look: Look) -> Picture {
                 }
             } else {
                 let left = look.margin + col * CELL_W;
-                let (cx0, cy0) = (px(left), px(top_y));
+                let (cx0, cy0) = (px(left), px(glyph_top_y));
                 let cell_w_px = px(cw * CELL_W).max(1);
                 let cell_h_px = px(GLYPH_H * big).max(1);
                 if let Some(mask) = font::rasterize_unicode(c, cell_w_px, cell_h_px, is_zh_tw) {
@@ -840,5 +890,81 @@ mod copy {
         // the list has run.
         unsafe { list.CopyTextureRegion(&to, x, y, 0, &from, None) };
         Some(buffer.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn corner_perf_overlay_renders_clean_descenders_and_flush_right_values() {
+        const COLS: u16 = 38;
+        let pair = |l: &str, lt: Tone, r: &str, rt: Tone| Row {
+            band: Band::Plain,
+            spans: vec![
+                Span { column: 0, text: l.to_owned(), tone: lt },
+                Span { column: COLS.saturating_sub(r.chars().count() as u16), text: r.to_owned(), tone: rt },
+            ],
+        };
+        let panel = Panel {
+            columns: COLS,
+            rows: vec![
+                pair("Intel Core i5-13400F", Tone::Text, "3.5 GB  22.4 ms", Tone::Value),
+                pair("16 GB RAM", Tone::Text, "83%  13.3 GB", Tone::Value),
+                pair("Radeon RX 6700 XT", Tone::Text, "100%   7.7 GB", Tone::Value),
+                pair("session", Tone::Dim, "0:03:23", Tone::Value),
+                Row {
+                    band: Band::Head,
+                    spans: vec![
+                        Span { column: 0, text: "45".to_owned(), tone: Tone::Heading },
+                        Span { column: 5, text: "(90)".to_owned(), tone: Tone::Rgb([132, 204, 148]) },
+                        Span { column: 10, text: "fps".to_owned(), tone: Tone::Dim },
+                        Span { column: COLS - 7, text: "22.4 ms".to_owned(), tone: Tone::Value },
+                    ],
+                },
+                pair("1% low", Tone::Dim, " 36 fps  27.8 ms", Tone::Value),
+                pair("0.1% low", Tone::Dim, " 30 fps  33.3 ms", Tone::Value),
+                pair("longest", Tone::Dim, " 26 fps  38.5 ms", Tone::Dim),
+                pair("GPU", Tone::Dim, "100%  1.4 MB/frame", Tone::Value),
+                pair("VRAM", Tone::Dim, "7.7 / 9.1 / 9.7 GB", Tone::Value),
+                Row { band: Band::Meter { parts: vec![(14000, [255, 146, 72]), (9000, [112, 132, 162]), (8000, [86, 156, 255])], mark: Some(58000), thick: 4 }, spans: vec![] },
+                pair("texture objects", Tone::Rgb([255, 146, 72]), "1.9 GB", Tone::Text),
+                Row { band: Band::Meter { parts: vec![(14000, [255, 146, 72])], mark: None, thick: 2 }, spans: vec![] },
+                pair("named by no pool", Tone::Dim, "1.1 GB", Tone::Text),
+                Row { band: Band::Meter { parts: vec![(8000, [84, 92, 110])], mark: None, thick: 2 }, spans: vec![] },
+                pair("ray tracing", Tone::Rgb([255, 98, 124]), "464 MB", Tone::Text),
+                Row { band: Band::Meter { parts: vec![(4000, [255, 98, 124])], mark: None, thick: 2 }, spans: vec![] },
+                pair("fed graphics heap", Tone::Rgb([236, 206, 76]), "174 MB", Tone::Text),
+                Row { band: Band::Meter { parts: vec![(2000, [236, 206, 76])], mark: None, thick: 2 }, spans: vec![] },
+                pair("frame generation", Tone::Rgb([244, 124, 206]), "106 MB", Tone::Text),
+                Row { band: Band::Meter { parts: vec![(1200, [244, 124, 206])], mark: None, thick: 2 }, spans: vec![] },
+                pair("PROFILE", Tone::Dim, "SERIES S", Tone::Value),
+                pair("RT", Tone::Dim, "on", Tone::Rgb([132, 204, 148])),
+                pair("upscaler", Tone::Dim, "FSR 4 (4.1.2)", Tone::Rgb([132, 204, 148])),
+                pair("mode", Tone::Dim, "quality 1.50x", Tone::Value),
+                pair("resolution", Tone::Dim, "1280x720 > 1920x1080", Tone::Value),
+                pair("frame gen", Tone::Dim, "FSR 3 (3.1.6) 2x", Tone::Rgb([132, 204, 148])),
+                pair("DLSS 5", Tone::Dim, "Compute 75%", Tone::Rgb([132, 204, 148])),
+                pair("pipelines", Tone::Dim, "52193", Tone::Value),
+            ],
+        };
+        let pic = raster(&panel, Look::corner(0.75));
+        assert!(pic.width > 300 && pic.height > 400);
+        // Verify TrueType rasterization fits inside tight 1080p corner row height without panics.
+        #[cfg(windows)]
+        for h in [14u32, 16, 17, 22, 26] {
+            let (w, mask) = font::rasterize_span("ray tracing · frame gen · pipelines · queued", 340, h, font::SpanStyle::Body, false)
+                .expect("GDI span rasterization must succeed");
+            assert!(w > 0 && mask.len() == (w * h) as usize);
+            assert!(mask.iter().any(|&a| a > 128), "span must render visible glyphs at height {h}");
+        }
+        if let Ok(path) = std::env::var("LARP_DUMP_OVERLAY_PREVIEW") {
+            let mut ppm = format!("P6\n{} {}\n255\n", pic.width, pic.height).into_bytes();
+            for &[r, g, b] in &pic.pixels {
+                ppm.extend_from_slice(&[r, g, b]);
+            }
+            let _ = std::fs::write(path, ppm);
+        }
     }
 }

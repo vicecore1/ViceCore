@@ -300,8 +300,64 @@ mod windows_gdi {
     const TRANSPARENT: i32 = 1;
     const ANTIALIASED_QUALITY: u32 = 4;
     const FW_NORMAL: i32 = 400;
-    const FW_SEMIBOLD: i32 = 600;
+    const FW_MEDIUM: i32 = 500;
     const FW_BOLD: i32 = 700;
+
+    /// Creates a TrueType font sized to fit cleanly inside `width_px x height_px`
+    /// without ever clipping ascenders or descenders (`g`, `y`, `p`, `q`, `j`, Arabic tails).
+    /// Positive `CreateFontW` height specifies total cell height (internal leading + ascent + descent),
+    /// and we additionally verify `GetTextExtentPoint32W` against both `height_px` and `width_px`.
+    unsafe fn select_fitting_font(
+        dc: *mut c_void,
+        face: &[u16],
+        weight: i32,
+        utf16: &[u16],
+        count: i32,
+        width_px: u32,
+        height_px: u32,
+    ) -> Option<(*mut c_void, *mut c_void, GdiSize)> {
+        // SAFETY: caller owns `dc` and valid `face` / `utf16` buffers.
+        let mut cell_px = (height_px as i32).max(8);
+        let mut font = unsafe {
+            CreateFontW(cell_px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, ANTIALIASED_QUALITY, 0, face.as_ptr())
+        };
+        if font.is_null() {
+            return None;
+        }
+        let old_font = unsafe { SelectObject(dc, font) };
+        let mut extent = GdiSize { cx: 0, cy: 0 };
+        unsafe { GetTextExtentPoint32W(dc, utf16.as_ptr(), count, &mut extent) };
+
+        // Shrink if either natural height (including descenders) or width exceeds the target box.
+        for _ in 0..4 {
+            let too_tall = extent.cy > height_px as i32 && extent.cy > 0;
+            let too_wide = extent.cx > width_px as i32 && extent.cx > 0;
+            if (!too_tall && !too_wide) || cell_px <= 8 {
+                break;
+            }
+            let sy = if too_tall { height_px as f32 / extent.cy as f32 } else { 1.0 };
+            let sx = if too_wide { width_px as f32 / extent.cx as f32 } else { 1.0 };
+            let scaled = ((cell_px as f32) * sy.min(sx)).floor() as i32;
+            let next_px = scaled.min(cell_px - 1).max(8);
+            if next_px == cell_px {
+                break;
+            }
+            let smaller = unsafe {
+                CreateFontW(next_px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, ANTIALIASED_QUALITY, 0, face.as_ptr())
+            };
+            if smaller.is_null() {
+                break;
+            }
+            unsafe {
+                SelectObject(dc, smaller);
+                DeleteObject(font);
+            }
+            font = smaller;
+            cell_px = next_px;
+            unsafe { GetTextExtentPoint32W(dc, utf16.as_ptr(), count, &mut extent) };
+        }
+        Some((font, old_font, extent))
+    }
 
     fn installed(families: &[&str]) -> Vec<u16> {
         let wide = |name: &str| name.encode_utf16().chain([0]).collect::<Vec<u16>>();
@@ -377,9 +433,6 @@ mod windows_gdi {
         let units = c.encode_utf16(&mut utf16);
         let count = units.len() as i32;
 
-        // Font height slightly below cell height so ascenders/descenders fit cleanly.
-        let font_px = ((height_px as f32 * 0.88).round() as i32).max(8);
-
         let info = BitmapInfo {
             header: BitmapInfoHeader {
                 size: std::mem::size_of::<BitmapInfoHeader>() as u32,
@@ -414,22 +467,20 @@ mod windows_gdi {
                 return None;
             }
             let old_bmp = SelectObject(dc, bmp);
-            let font = CreateFontW(-font_px, 0, 0, 0, FW_NORMAL, 0, 0, 0, 1, 0, 0, ANTIALIASED_QUALITY, 0, face.as_ptr());
-            if font.is_null() {
+            let Some((font, old_font, extent)) =
+                select_fitting_font(dc, face, FW_NORMAL, units, count, width_px, height_px)
+            else {
                 SelectObject(dc, old_bmp);
                 DeleteObject(bmp);
                 DeleteDC(dc);
                 return None;
-            }
-            let old_font = SelectObject(dc, font);
+            };
 
             let total = (width_px * height_px) as usize;
             std::ptr::write_bytes(bits_ptr.cast::<u32>(), 0, total);
             SetBkMode(dc, TRANSPARENT);
             SetTextColor(dc, 0x00FF_FFFF);
 
-            let mut extent = GdiSize { cx: 0, cy: 0 };
-            GetTextExtentPoint32W(dc, units.as_ptr(), count, &mut extent);
             let x = ((width_px as i32 - extent.cx) / 2).max(0);
             let y = ((height_px as i32 - extent.cy) / 2).max(0);
             TextOutW(dc, x, y, units.as_ptr(), count);
@@ -493,13 +544,14 @@ mod windows_gdi {
                 HEADING_LATIN.get_or_init(|| installed(&["Bahnschrift", "Segoe UI Semibold", "Segoe UI", "Arial"]))
             }
             super::SpanStyle::Body => {
-                // Keep numeric / tabular HUD spans cleanly aligned with modern Cascadia / Segoe UI.
-                let mostly_metrics = text.contains("FPS")
+                // Keep numeric / tabular HUD spans cleanly aligned with modern Cascadia / Consolas.
+                let mostly_metrics = text.contains("fps")
+                    || text.contains("FPS")
                     || text.contains("ms")
                     || text.contains('%')
                     || text.contains("MB")
                     || text.contains("GB")
-                    || text.chars().filter(|c| c.is_ascii_digit()).count() >= 3;
+                    || text.chars().filter(|c| c.is_ascii_digit()).count() >= 2;
                 if mostly_metrics {
                     BODY_MONO.get_or_init(|| installed(&["Cascadia Mono", "Cascadia Code", "Consolas", "Segoe UI"]))
                 } else {
@@ -531,14 +583,13 @@ mod windows_gdi {
         let face = span_face(text, style, traditional_cjk);
         let weight = match style {
             super::SpanStyle::Heading => FW_BOLD,
-            super::SpanStyle::Body => FW_SEMIBOLD,
+            super::SpanStyle::Body => FW_MEDIUM,
         };
         let utf16: Vec<u16> = text.encode_utf16().collect();
         let count = utf16.len().min(i32::MAX as usize) as i32;
         if count == 0 {
             return None;
         }
-        let mut font_px = ((height_px as f32 * 0.90).round() as i32).max(11);
         let width_px = max_width_px.min(4096);
 
         let info = BitmapInfo {
@@ -576,58 +627,14 @@ mod windows_gdi {
                 return None;
             }
             let old_bmp = SelectObject(dc, bmp);
-            let mut font = CreateFontW(
-                -font_px,
-                0,
-                0,
-                0,
-                weight,
-                0,
-                0,
-                0,
-                1,
-                0,
-                0,
-                ANTIALIASED_QUALITY,
-                0,
-                face.as_ptr(),
-            );
-            if font.is_null() {
+            let Some((font, old_font, extent)) =
+                select_fitting_font(dc, face, weight, &utf16, count, width_px, height_px)
+            else {
                 SelectObject(dc, old_bmp);
                 DeleteObject(bmp);
                 DeleteDC(dc);
                 return None;
-            }
-            let old_font = SelectObject(dc, font);
-            let mut extent = GdiSize { cx: 0, cy: 0 };
-            GetTextExtentPoint32W(dc, utf16.as_ptr(), count, &mut extent);
-            // Gently scale down font only if the natural TrueType width slightly exceeds the box.
-            if extent.cx > width_px as i32 && extent.cx > 0 {
-                let shrunk = ((font_px as f32) * (width_px as f32 / extent.cx as f32)).floor() as i32;
-                font_px = shrunk.max(10);
-                let smaller = CreateFontW(
-                    -font_px,
-                    0,
-                    0,
-                    0,
-                    weight,
-                    0,
-                    0,
-                    0,
-                    1,
-                    0,
-                    0,
-                    ANTIALIASED_QUALITY,
-                    0,
-                    face.as_ptr(),
-                );
-                if !smaller.is_null() {
-                    SelectObject(dc, smaller);
-                    DeleteObject(font);
-                    font = smaller;
-                    GetTextExtentPoint32W(dc, utf16.as_ptr(), count, &mut extent);
-                }
-            }
+            };
 
             let total = (width_px * height_px) as usize;
             std::ptr::write_bytes(bits_ptr.cast::<u32>(), 0, total);

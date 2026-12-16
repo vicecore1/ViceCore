@@ -1,4 +1,4 @@
-# ViceCore — Windows x64 Xbox Series (Scarlett) GDK & D3D12 Runtime (`v1.3.2`)
+# ViceCore — Windows x64 Xbox Series (Scarlett) GDK & D3D12 Runtime (`v1.3.3`)
 
 **ViceCore** is an open-source (`GPL-3.0-or-later`) Windows x64 **Xbox Series X|S (Scarlett / Gen9)** GDK compatibility layer, **RDNA2 shader recompiler**, and bilingual desktop launcher written in Rust. It translates console **PE32+** executables, **`d3d12_xs`** graphics command lists, **`xgameruntime` / `KernelX` / `XMem`** calls, **`DirectStorage` / `BCPack`** streams, and **`XMA2` / Opus** audio natively onto **Windows 10/11 DirectX 12** with Hardware DXR 1.1.
 
@@ -8,7 +8,7 @@
 
 ## Quick Start (Packaged Release)
 
-1. Download **`ViceCore-v1.3.2.zip`** and **`ViceCore-v1.3.2-SHA256SUMS.txt`** from [GitHub Releases](https://github.com/vicecore1/ViceCore/releases/latest).
+1. Download **`ViceCore-v1.3.3.zip`** and **`ViceCore-v1.3.3-SHA256SUMS.txt`** from [GitHub Releases](https://github.com/vicecore1/ViceCore/releases/latest).
 2. Extract the archive to an SSD (keep the full folder structure intact).
 3. Double-click **`ViceCore.cmd`** at the root of the extracted folder.
 4. Click **Select Folder...** and choose your title folder containing `MicrosoftGame.Config`.
@@ -32,7 +32,7 @@
 
 ---
 
-## Key Engineering Improvements in `v1.3.2`
+## Key Engineering Improvements in `v1.3.3`
 
 ### 1. Zero-Cache-Rebuild Runtime & GPU Stability Upgrades
 - **Parallel Burst Buffer-View Remake (`crates/larp-gpu/src/heappass.rs`, `draw.rs`):** Remakes bursts of 64+ heap buffer views concurrently across CPU helper threads (`LARP_HEAP_PASS_HELPERS`, enabled by default) paired with our 64-stripe `made_locks`, eliminating weapon-draw stutters in combat.
@@ -43,9 +43,13 @@
 - **Windows 11 EcoQoS Opt-Out (`crates/larp-hle/src/runtime.rs`):** Opts out of `PROCESS_POWER_THROTTLING_EXECUTION_SPEED` while preserving the 1 ms mixer timer resolution opt-out (`LARP_DISABLE_ECOQOS=0` reverts).
 - **SplitMix64 Texture Worker Sharding & DirectStorage Worker Clamping (`texevents.rs`, `dstorage.rs`):** Eliminates 64 KiB-aligned texture shard collisions and clamps DirectStorage workers cleanly on 6–7 thread CPUs.
 - **In-Game Photo Mode Screenshots (`crates/larp-gpu/src/capture.rs`, `crates/larp-hle/src/modules/display.rs`):** Implements `XAppCaptureTakeScreenshot` saving full-resolution PNGs to `%USERPROFILE%\Pictures\ViceCore` (or `LARP_SCREENSHOTS_DIR`).
-- **Non-Invalidating Warm Pipeline Manifest (`VCMANF01`):** Keeps all new `v1.3.2` runtime environment variables inside `RUNTIME_ONLY` in `pipeline/manifest.rs` so existing shader caches stay 100% valid.
+- **Non-Invalidating Warm Pipeline Manifest (`VCMANF01`):** Keeps all new `v1.3.3` runtime environment variables inside `RUNTIME_ONLY` in `pipeline/manifest.rs` so existing shader caches stay 100% valid.
 
-### 2. Cross-Vendor DLSS 5 Neural Rendering (`F5`) & Full `16:9` Launcher (`v1.3.2`)
+### 2. Crisp Performance Overlay & Full Pipeline Pre-Compile (`v1.3.3`)
+- **TrueType Overlay Precision (`overlay.rs` + `overlay/font.rs`):** Fixed Win32 GDI cell-height calculation (`select_fitting_font` with positive cell height + vertical/horizontal `GetTextExtentPoint32W` guard) so lowercase descenders (`g`, `y`, `p`, `q`, `j`) and Arabic tails never clip at `1080p` / `1440p` / `4K`. Added exact pixel flush-right alignment for every telemetry value column, tight proportional `Band::Head` FPS spacing, `0.1 MB/frame` copy precision below `10 MB/frame`, and an active `DLSS 5` status readout when Neural Rendering is enabled.
+- **Full Pipeline Pre-Compile Hold by Default (`LARP_PIPELINE_HOLD=all`):** Finishes every queued pipeline at the title screen using full CPU parallelism before entering gameplay (`0 queued` pipelines in-game, zero background compiler stutter, smoother `1%` / `0.1%` lows). Users who prefer instant entry can optionally switch **Pipeline Pre-Compile Hold** to **Fast Start** (4 background workers) in Engine settings with zero shader cache rebuild.
+
+### 3. Cross-Vendor DLSS 5 Neural Rendering (`F5`) & Full `16:9` Launcher
 - **Cross-Vendor DLSS 5 Option (AMD, NVIDIA & Intel):** Works automatically via signed NVIDIA NGX / pinned `openNR` on RTX GPUs or via the built-in D3D12 Compute Neural-Style Rendering pass (`crates/larp-gpu/src/dlss/nr/shader.hlsl`, `g_mode = 2`: edge-preserving multi-scale micro-structure, local bilateral tone mapping, YCbCr skin-tone preservation, and 4 style profiles) on AMD Radeon (RDNA2/3/4), Intel Arc, and any DX12 GPU. Also includes optional pre-D3D12 `LARP_DLSS_NR_AMD=1` support for external AMD HIP runtimes.
 - **Dedicated `F5` Live In-Game Settings Panel:** Press **`F5`** anytime in-game to open the dedicated DLSS 5 panel and tune On/Off, working resolution (`100% / 75% / 50%`), Style (`Natural / Photoreal / Cinematic / Vivid`), Strength (`0%–150%`), Micro-Detail, Dynamic Lighting, and Skin Protection live with zero shader cache rebuild.
 - **Unmodified Native Mod Hotkeys:** DLSS 5 is a first-class Graphics option (not a mod); every installed `.dll`/`.asi`/`.luau` mod runs unmodified with its own original activation hotkey.
@@ -82,11 +86,11 @@
 - Rust stable toolchain (`x86_64-pc-windows-msvc`) + Visual Studio Build Tools
 - DirectX 12 GPU with **Hardware DXR 1.1** (AMD RX 6000/7000/9000, NVIDIA RTX 2000–5000, Intel Arc A/B)
 
-### Unit Tests (`650 tests passing`)
+### Unit Tests (`651 tests passing`)
 ```powershell
 cargo test --workspace
 ```
-Verified test suite status: **`650 passed, 0 failed`** across 21 workspace test targets (including `pipeline::manifest`, `pipeline::make`, `barriers`, `ownedslab`, `texevents`, `indirect`, `dstorage`, `runtime`, `display`, `overlay::bench`, `larp-core`, and `larp-shader` DXIL lowering unit tests).
+Verified test suite status: **`651 passed, 0 failed`** across 21 workspace test targets (including `pipeline::manifest`, `pipeline::make`, `barriers`, `ownedslab`, `texevents`, `indirect`, `dstorage`, `runtime`, `display`, `overlay::bench`, `larp-core`, and `larp-shader` DXIL lowering unit tests).
 
 ### Reproducible Release Build (`Fat-LTO`, `x86-64-v3`)
 ```powershell

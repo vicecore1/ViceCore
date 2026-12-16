@@ -602,7 +602,12 @@ mod sampler {
             }
             // The card's last second, from the frame line.
             if !busy.is_nan() {
-                rows.push(line("GPU", format!("{busy:.0}%  {copied:.0} MB/frame"), Tone::Value));
+                let copied_fmt = if copied > 0.05 && copied < 9.95 {
+                    format!("{copied:.1} MB/frame")
+                } else {
+                    format!("{copied:.0} MB/frame")
+                };
+                rows.push(line("GPU", format!("{busy:.0}%  {copied_fmt}"), Tone::Value));
             }
             // Memory: the process's private memory in the PC's physical
             // memory (`crate::host::private_resident`); the card's own memory in
@@ -687,6 +692,16 @@ mod sampler {
                 _ => (larp_core::i18n::text("menu.choice.off").to_owned(), Tone::Dim),
             };
             rows.push(line(larp_core::i18n::text("perf.frame_gen"), fg, fg_tone));
+            // DLSS 5 Neural Rendering status when enabled (cross-vendor NGX or Compute NR).
+            if crate::dlss::nr::asked() {
+                let pct = (crate::dlss::nr::scale() * 100.0).round() as u32;
+                let tag = match crate::dlss::nr::backend_kind() {
+                    1 => format!("NGX {pct}%"),
+                    2 => format!("Compute {pct}%"),
+                    _ => format!("ready {pct}%"),
+                };
+                rows.push(line("DLSS 5", tag, Tone::Rgb(GENERATED)));
+            }
             // AMD Anti-Lag 2: on with the frames it paced, paused while frame generation runs.
             match crate::antilag::status() {
                 Some((true, paced)) => {
