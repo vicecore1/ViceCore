@@ -1,4 +1,4 @@
-﻿# ViceCore v1.3.0 - PC Runtime Launcher (VODKA Shell Layout · ViceCore Sunset/Plum Style · Strict Single-Language Purity)
+﻿# ViceCore v1.3.1 - PC Runtime Launcher (Spacious VODKA Architecture · Cohesive Obsidian/Sunset Palette · Zero-Crash Engine)
 param(
     [switch]$NoGui,
     [switch]$SmokeTest,
@@ -36,7 +36,7 @@ $LogoPath    = Join-Path $Assets 'gtavi-logo.png'
 $CacheDir    = Join-Path $Root 'cache'
 $DataDir     = Join-Path $Root 'data'
 $LogsDir     = Join-Path $Root 'logs'
-$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.3.0' }
+$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.3.1' }
 
 $XessUrl          = 'https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip'
 $XessSha          = '88B8A373F30E33F3558A77A93E634F11B8132FC3047EA1A8EDEEAD32B8471990'
@@ -148,6 +148,37 @@ function Load-BitmapFast([string]$path, [int]$decodeW = 960) {
         $script:BitmapCache[$cacheKey] = $bmp
         return $bmp
     } catch { return $null }
+}
+
+
+function Load-BestIconFrame([string]$icoPath) {
+    if (-not $icoPath -or -not (Test-Path -LiteralPath $icoPath)) { return $null }
+    $cacheKey = "ICON_BEST|$icoPath"
+    if ($script:BitmapCache.ContainsKey($cacheKey)) { return $script:BitmapCache[$cacheKey] }
+    try {
+        $uri = New-Object System.Uri($icoPath, [System.UriKind]::Absolute)
+        $dec = [System.Windows.Media.Imaging.BitmapDecoder]::Create(
+            $uri,
+            [System.Windows.Media.Imaging.BitmapCreateOptions]::PreservePixelFormat,
+            [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+        )
+        $best = $dec.Frames | Sort-Object PixelWidth -Descending | Select-Object -First 1
+        if ($best) {
+            if ($best.CanFreeze -and -not $best.IsFrozen) { $best.Freeze() }
+            $script:BitmapCache[$cacheKey] = $best
+            return $best
+        }
+    } catch {}
+    return (Load-BitmapFast $icoPath 0)
+}
+
+function Write-UiErrorLog([string]$context, $errObj) {
+    try {
+        if (-not (Test-Path -LiteralPath $LogsDir)) { New-Item -ItemType Directory -Force $LogsDir | Out-Null }
+        $stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+        $msg = if ($errObj -is [System.Exception]) { "$($errObj.GetType().FullName): $($errObj.Message)" } else { "$errObj" }
+        [IO.File]::AppendAllText((Join-Path $LogsDir 'launcher-ui.log'), "[$stamp] [$context] $msg`r`n", [Text.Encoding]::UTF8)
+    } catch {}
 }
 
 function Get-ShortGpuName([string]$name) {
@@ -1217,41 +1248,42 @@ try {
 
     if ($NoGui) { Start-Game $s $hw; exit 0 }
 
-# === VODKA SHELL ARCHITECTURE ON VICECORE SUNSET-GOLD / PLUM-OBSIDIAN PALETTE ===
-# Tokens:
-#   Frame (darkest)  : #0B0811 (titlebar 32px, rail 212px, footer 72px)
-#   Page (lighter)   : #140F1D (inset rounded workspace)
-#   Card / Raise     : #1C1528 (filled borderless controls, 8px radius)
-#   Raise Hover      : #261D36
-#   Line Hairline    : #18FFFFFF
-#   ViceCore Accent  : ViceSunset (#EE4F84 -> #FA7B72 -> #FFB168), Accent Text #140A12
+# === SPACIOUS VODKA-SHELL ARCHITECTURE · COHESIVE OBSIDIAN SLATE + VICE SUNSET ACCENT ===
+# Surface Tokens:
+#   Outer Frame / Rail / Footer : #0D0E13 (clean deep obsidian charcoal — zero purple cast)
+#   Inset Content Page          : #14161E (elevated slate, hairline edge #222633)
+#   Cards / Category Surfaces   : #1B1E28 (border #262A38, 12px radius)
+#   Recessed Inputs / Wells     : #11131B (border #232735, 8px radius)
+#   Neutral Controls            : #232735 (hover #2E3346)
+#   Typography                  : #F4F6FA primary · #B4BBCB secondary · #7E879B hints
+#   Single Signature Accent     : ViceSunset (#E84D7B -> #F39C52), dark ink #140B10
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="ViceCore"
-        Width="1080" Height="720" MinWidth="1040" MinHeight="690"
+        Width="1220" Height="780" MinWidth="1040" MinHeight="660"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="CanMinimize"
+        ResizeMode="CanResizeWithGrip"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="Segoe UI Variable Text, Segoe UI, Tahoma"
         TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType">
   <Window.Resources>
     <LinearGradientBrush x:Key="ViceSunset" StartPoint="0,0" EndPoint="1,0">
-      <GradientStop Color="#EE4F84" Offset="0.00"/>
-      <GradientStop Color="#FA7B72" Offset="0.52"/>
-      <GradientStop Color="#FFB168" Offset="1.00"/>
+      <GradientStop Color="#E84D7B" Offset="0.00"/>
+      <GradientStop Color="#F39C52" Offset="1.00"/>
     </LinearGradientBrush>
-    <LinearGradientBrush x:Key="ViceSunsetSoft" StartPoint="0,0" EndPoint="1,0">
-      <GradientStop Color="#28EE4F84" Offset="0.00"/>
-      <GradientStop Color="#22FFB168" Offset="1.00"/>
+    <LinearGradientBrush x:Key="ViceSunsetVert" StartPoint="0,0" EndPoint="0,1">
+      <GradientStop Color="#E84D7B" Offset="0.00"/>
+      <GradientStop Color="#F39C52" Offset="1.00"/>
     </LinearGradientBrush>
 
-    <!-- Titlebar Window Buttons (VODKA flat hover) -->
+    <!-- Titlebar Window Buttons -->
     <Style x:Key="WinBtn" TargetType="Button">
-      <Setter Property="Width" Value="42"/><Setter Property="Height" Value="32"/>
-      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#9A8CA4"/>
-      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Width" Value="42"/><Setter Property="Height" Value="36"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#8F98AD"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -1259,7 +1291,7 @@ try {
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1C1528"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1E222E"/><Setter Property="Foreground" Value="#F4F6FA"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -1273,27 +1305,28 @@ try {
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#CC3B4A"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#D13B4D"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
-    <!-- VODKA Filled Borderless Button (8px radius, no outlines) -->
+    <!-- Neutral Action Button -->
     <Style x:Key="VodkaBtn" TargetType="Button">
-      <Setter Property="Height" Value="33"/><Setter Property="Padding" Value="13,0"/>
-      <Setter Property="Background" Value="#21192E"/><Setter Property="Foreground" Value="#F3EAEF"/>
-      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Height" Value="35"/><Setter Property="Padding" Value="14,0"/>
+      <Setter Property="Background" Value="#232735"/><Setter Property="Foreground" Value="#ECEFF6"/>
+      <Setter Property="BorderBrush" Value="#2F3447"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontSize" Value="12.2"/><Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#2D223F"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#2D3244"/><Setter TargetName="b" Property="BorderBrush" Value="#3E455C"/></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.86"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42"/></Trigger>
             </ControlTemplate.Triggers>
@@ -1302,9 +1335,11 @@ try {
       </Setter>
     </Style>
 
+    <!-- Primary Accent Button -->
     <Style x:Key="AccentBtn" TargetType="Button" BasedOn="{StaticResource VodkaBtn}">
       <Setter Property="Background" Value="{StaticResource ViceSunset}"/>
-      <Setter Property="Foreground" Value="#140A12"/>
+      <Setter Property="Foreground" Value="#140B10"/>
+      <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -1314,7 +1349,7 @@ try {
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.92"/></Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.80"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.82"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -1322,89 +1357,90 @@ try {
     </Style>
 
     <Style x:Key="GhostLinkBtn" TargetType="Button">
-      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#FFB168"/>
-      <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="8,4"/>
-      <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#F39C52"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="10,4"/>
+      <Setter Property="FontSize" Value="12.2"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#221930"/><Setter Property="Foreground" Value="#FFD4A3"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#242838"/><Setter Property="Foreground" Value="#FFB876"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
-    <!-- VODKA Sidebar Rail Nav Item (42px tall, filled active state, no border) -->
+    <!-- Sidebar Rail Navigation Item -->
     <Style x:Key="RailNavBtn" TargetType="Button">
-      <Setter Property="Height" Value="42"/><Setter Property="Padding" Value="12,0"/>
-      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#A99BB3"/>
-      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="13.5"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Height" Value="44"/><Setter Property="Padding" Value="13,0"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#96A0B5"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="13.8"/><Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Margin" Value="0,0,0,3"/>
+      <Setter Property="Margin" Value="0,0,0,4"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
               <ContentPresenter VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#171122"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#181B24"/><Setter Property="Foreground" Value="#F4F6FA"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
-    <!-- VODKA Segmented Control Button (filled, 6px inner radius) -->
+    <!-- Segmented Filter / Mode Pill Button -->
     <Style x:Key="SegBtn" TargetType="Button">
-      <Setter Property="Height" Value="30"/><Setter Property="Padding" Value="11,0"/>
-      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#B5A6BF"/>
-      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="11.8"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Height" Value="32"/><Setter Property="Padding" Value="13,0"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#9EA7BC"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="12.2"/><Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#F4F6FA"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
-    <!-- VODKA Fact Pill Button -->
+    <!-- Live Fact Pill Button -->
     <Style x:Key="FactPillBtn" TargetType="Button">
-      <Setter Property="Height" Value="29"/><Setter Property="Padding" Value="10,0"/>
-      <Setter Property="Background" Value="#1C1528"/><Setter Property="Foreground" Value="#DDD1E3"/>
-      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="11.6"/><Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,7,0"/>
+      <Setter Property="Height" Value="31"/><Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Background" Value="#1B1E28"/><Setter Property="Foreground" Value="#D6DCE8"/>
+      <Setter Property="BorderBrush" Value="#262A38"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontSize" Value="11.8"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,8,0"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
               <ContentPresenter VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#291F3A"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#242836"/><Setter TargetName="b" Property="BorderBrush" Value="#3A4056"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
-    <!-- Slide Pill Button on Hero Banner -->
+    <!-- Hero Carousel Pill Button -->
     <Style x:Key="SlidePillBtn" TargetType="Button">
-      <Setter Property="Background" Value="#990E0A16"/><Setter Property="Foreground" Value="#E6DAE8"/>
-      <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="8,3"/>
-      <Setter Property="FontSize" Value="10.4"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="#9911131B"/><Setter Property="Foreground" Value="#DCE1EC"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="9,3"/>
+      <Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -1412,25 +1448,25 @@ try {
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="sb" Property="Background" Value="#CC2A1830"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="sb" Property="Background" Value="#CC2A2F42"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
-    <!-- Modern Pill Toggle Switch (CheckBox) -->
+    <!-- Sleek Pill Toggle Switch -->
     <Style x:Key="ToggleSwitch" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="Foreground" Value="#F3EAEF"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#F4F6FA"/>
+      <Setter Property="FontSize" Value="12.2"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <Border x:Name="track" Width="42" Height="23" CornerRadius="11.5" Background="#2A203B" VerticalAlignment="Center">
-                <Ellipse x:Name="knob" Width="17" Height="17" Fill="#AFA1BA" HorizontalAlignment="Left" Margin="3,0,3,0"/>
+              <Border x:Name="track" Width="44" Height="24" CornerRadius="12" Background="#292E3E" VerticalAlignment="Center">
+                <Ellipse x:Name="knob" Width="18" Height="18" Fill="#9EA7BC" HorizontalAlignment="Left" Margin="3,0,3,0"/>
               </Border>
               <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
             </StackPanel>
@@ -1438,30 +1474,51 @@ try {
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="track" Property="Background" Value="{StaticResource ViceSunset}"/>
                 <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/>
-                <Setter TargetName="knob" Property="Fill" Value="#140A12"/>
+                <Setter TargetName="knob" Property="Fill" Value="#140B10"/>
               </Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
+    <!-- Styled CheckBox (Cohesive Slate + Sunset Checkmark) -->
     <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#EFE5F3"/><Setter Property="FontSize" Value="11.8"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#E2E7F0"/><Setter Property="FontSize" Value="12"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Border x:Name="cbx" Width="17" Height="17" CornerRadius="5" Background="#11131B" BorderBrush="#3A4157" BorderThickness="1.3" Margin="0,0,7,0" VerticalAlignment="Center">
+                <Path x:Name="chkMark" Data="M 3,8.5 L 6.5,12 L 13,4.5" Stroke="#140B10" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
+              </Border>
+              <ContentPresenter VerticalAlignment="Center"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="cbx" Property="Background" Value="{StaticResource ViceSunset}"/>
+                <Setter TargetName="cbx" Property="BorderBrush" Value="Transparent"/>
+                <Setter TargetName="chkMark" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="cbx" Property="BorderBrush" Value="#E84D7B"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
 
-    <!-- VODKA Borderless Filled ComboBox (8px radius) -->
+    <!-- Clean Filled ComboBox -->
     <Style TargetType="ComboBoxItem">
-      <Setter Property="Background" Value="#161020"/><Setter Property="Foreground" Value="#F4ECF5"/>
-      <Setter Property="Padding" Value="11,7"/><Setter Property="FontSize" Value="11.8"/>
+      <Setter Property="Background" Value="#171A24"/><Setter Property="Foreground" Value="#E6EAF2"/>
+      <Setter Property="Padding" Value="12,8"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ComboBoxItem">
             <Border x:Name="bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="bd" Property="Background" Value="#2D1D38"/><Setter Property="Foreground" Value="#FFD2A4"/></Trigger>
-              <Trigger Property="IsSelected" Value="True"><Setter TargetName="bd" Property="Background" Value="#382040"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="bd" Property="Background" Value="#252A3A"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="bd" Property="Background" Value="#2F2230"/><Setter Property="Foreground" Value="#F39C52"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -1469,8 +1526,8 @@ try {
     </Style>
 
     <Style TargetType="ComboBox">
-      <Setter Property="Height" Value="32"/><Setter Property="FontSize" Value="11.8"/>
-      <Setter Property="Foreground" Value="#F5EDF7"/><Setter Property="Background" Value="#21192E"/>
+      <Setter Property="Height" Value="34"/><Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#F0F3F8"/><Setter Property="Background" Value="#232735"/>
       <Setter Property="BorderThickness" Value="0"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -1479,19 +1536,19 @@ try {
               <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                 <ToggleButton.Template>
                   <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="bd" Background="#21192E" CornerRadius="8">
+                    <Border x:Name="bd" Background="#232735" BorderBrush="#2F3548" BorderThickness="1" CornerRadius="8">
                       <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/></Grid.ColumnDefinitions>
-                        <Path Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0 0 L 4 4 L 8 0 Z" Fill="#FFB168"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="26"/></Grid.ColumnDefinitions>
+                        <Path Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0 0 L 4.5 4.5 L 9 0 Z" Fill="#A9B2C6"/>
                       </Grid>
                     </Border>
-                    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#2C213D"/></Trigger></ControlTemplate.Triggers>
+                    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#2D3244"/><Setter TargetName="bd" Property="BorderBrush" Value="#434B66"/></Trigger></ControlTemplate.Triggers>
                   </ControlTemplate>
                 </ToggleButton.Template>
               </ToggleButton>
-              <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="10,0,26,0" VerticalAlignment="Center"/>
+              <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="11,0,28,0" VerticalAlignment="Center"/>
               <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-                <Border Background="#161020" BorderBrush="#44EE4F84" BorderThickness="1" CornerRadius="8" Margin="0,3,0,0" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="250">
+                <Border Background="#171A24" BorderBrush="#363C50" BorderThickness="1" CornerRadius="8" Margin="0,4,0,0" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="270">
                   <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel IsItemsHost="True"/></ScrollViewer>
                 </Border>
               </Popup>
@@ -1501,35 +1558,38 @@ try {
       </Setter>
     </Style>
 
-    <!-- Filled Borderless TextBox -->
+    <!-- Recessed TextBox -->
     <Style x:Key="VodkaInput" TargetType="TextBox">
-      <Setter Property="Height" Value="32"/><Setter Property="Background" Value="#0E0A16"/>
-      <Setter Property="Foreground" Value="#F5EDF7"/><Setter Property="CaretBrush" Value="#FFB168"/>
-      <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="10,0"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="11.6"/>
+      <Setter Property="Height" Value="35"/><Setter Property="Background" Value="#11131B"/>
+      <Setter Property="Foreground" Value="#F0F3F8"/><Setter Property="CaretBrush" Value="#F39C52"/>
+      <Setter Property="BorderBrush" Value="#262B3A"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="12,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
-            <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+            <Border x:Name="ib" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
               <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
             </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ib" Property="BorderBrush" Value="#E84D7B"/></Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
     <Style TargetType="ListBoxItem">
-      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#F5EDF7"/>
-      <Setter Property="Padding" Value="11,8"/><Setter Property="Margin" Value="0,0,0,5"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#F0F3F8"/>
+      <Setter Property="Padding" Value="12,9"/><Setter Property="Margin" Value="0,0,0,6"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-            <Border x:Name="bd" Background="#1C1528" CornerRadius="8" Padding="{TemplateBinding Padding}">
+            <Border x:Name="bd" Background="#161922" BorderBrush="#232735" BorderThickness="1" CornerRadius="9" Padding="{TemplateBinding Padding}">
               <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#271D37"/></Trigger>
-              <Trigger Property="IsSelected" Value="True"><Setter TargetName="bd" Property="Background" Value="#341D38"/><Setter TargetName="bd" Property="BorderBrush" Value="#EE4F84"/><Setter TargetName="bd" Property="BorderThickness" Value="1"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#202433"/><Setter TargetName="bd" Property="BorderBrush" Value="#32384C"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="bd" Property="Background" Value="#261D28"/><Setter TargetName="bd" Property="BorderBrush" Value="#E84D7B"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -1541,14 +1601,14 @@ try {
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ScrollBar">
-            <Border Background="Transparent" Margin="1,0,0,0">
+            <Border Background="Transparent" Margin="2,0,0,0">
               <Track x:Name="PART_Track" IsDirectionReversed="True">
                 <Track.Thumb>
                   <Thumb Cursor="Hand">
                     <Thumb.Template>
                       <ControlTemplate TargetType="Thumb">
-                        <Border x:Name="tb" Background="#44FFFFFF" CornerRadius="3.5"/>
-                        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tb" Property="Background" Value="#AAFFB168"/></Trigger></ControlTemplate.Triggers>
+                        <Border x:Name="tb" Background="#3A4054" CornerRadius="3.5"/>
+                        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tb" Property="Background" Value="#E84D7B"/></Trigger></ControlTemplate.Triggers>
                       </ControlTemplate>
                     </Thumb.Template>
                   </Thumb>
@@ -1561,65 +1621,69 @@ try {
     </Style>
   </Window.Resources>
 
-  <!-- DARKEST OBSIDIAN OUTER FRAME (EXACT VODKA SHELL) -->
-  <Border x:Name="RootShell" Background="#0B0811" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="12">
+  <!-- OUTER MATTE OBSIDIAN FRAME -->
+  <Border x:Name="RootShell" Background="#0D0E13" BorderBrush="#262A38" BorderThickness="1" CornerRadius="13">
     <Grid x:Name="RootClipHost">
       <Grid x:Name="MainGrid">
         <Grid.RowDefinitions>
-          <RowDefinition Height="32"/>
+          <RowDefinition Height="36"/>
           <RowDefinition Height="*"/>
-          <RowDefinition Height="72"/>
+          <RowDefinition Height="76"/>
         </Grid.RowDefinitions>
 
-        <!-- ROW 0: MINIMAL 32PX TITLEBAR -->
-        <Grid x:Name="DragBar" Grid.Row="0" Background="#0B0811">
+        <!-- ROW 0: MINIMAL 36PX TITLEBAR -->
+        <Grid x:Name="DragBar" Grid.Row="0" Background="#0D0E13">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-            <ComboBox x:Name="CbUiLanguage" Width="108" Height="24" FontSize="10.8" Margin="0,0,8,0"/>
+            <ComboBox x:Name="CbUiLanguage" Width="116" Height="26" FontSize="11.2" Margin="0,0,10,0"/>
             <Button x:Name="BtnMin"   Content="—" Style="{StaticResource WinBtn}"/>
+            <Button x:Name="BtnMax"   Content="▢" Style="{StaticResource WinBtn}" FontSize="11"/>
             <Button x:Name="BtnClose" Content="✕" Style="{StaticResource WinCloseBtn}"/>
           </StackPanel>
         </Grid>
 
-        <!-- ROW 1: 212PX RAIL + INSET LIGHTER CONTENT PAGE -->
+        <!-- ROW 1: 228PX SIDEBAR RAIL + SPACIOUS INSET CONTENT PAGE -->
         <Grid Grid.Row="1">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="212"/>
+            <ColumnDefinition Width="228"/>
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
 
-          <!-- LEFT RAIL (MIRRORS TO RIGHT IN ARABIC RTL) -->
-          <Grid Grid.Column="0" Background="#0B0811" Margin="12,4,12,12">
+          <!-- SIDEBAR RAIL -->
+          <Grid Grid.Column="0" Background="#0D0E13" Margin="14,6,14,14">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
               <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- VODKA ITALIC WORDMARK + SUNSET ACCENT BADGE (ONLY SLANTED ELEMENT) -->
-            <StackPanel Grid.Row="0" Margin="6,2,6,22">
+            <!-- CRISP 256x256 BRAND EMBLEM + ITALIC WORDMARK + VERSION BADGE -->
+            <StackPanel Grid.Row="0" Margin="6,4,6,26">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Width="26" Height="26" CornerRadius="6" Background="#1C1528" Margin="0,0,8,0">
+                <Border Width="40" Height="40" CornerRadius="10" Background="#161822" BorderBrush="#2E3345" BorderThickness="1" Margin="0,0,11,0">
                   <Grid x:Name="TopIconClip">
-                    <Image x:Name="ImgTopIcon" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Image x:Name="ImgTopIcon" Width="38" Height="38" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True" UseLayoutRounding="True"/>
                   </Grid>
                 </Border>
-                <TextBlock x:Name="TxtBrand" Text="VICECORE" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="24" FontWeight="Black" FontStyle="Italic" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="TxtBrand" Text="VICECORE" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="23" FontWeight="Black" FontStyle="Italic" Foreground="#F4F6FA" LineHeight="24"/>
+                  <Border HorizontalAlignment="Left" Background="{StaticResource ViceSunset}" CornerRadius="4" Padding="7,1.5" Margin="0,4,0,0">
+                    <TextBlock x:Name="TxtVersionPill" Text="v1.3.1" FontSize="10" FontWeight="Black" Foreground="#140B10"/>
+                  </Border>
+                </StackPanel>
               </StackPanel>
-              <Border HorizontalAlignment="Left" Background="{StaticResource ViceSunset}" CornerRadius="4" Padding="7,2" Margin="0,7,0,0">
-                <TextBlock x:Name="TxtVersionPill" Text="v1.3.0" FontSize="10" FontWeight="Black" Foreground="#140A12"/>
-              </Border>
             </StackPanel>
 
-            <!-- VERTICAL RAIL NAVIGATION -->
+            <!-- VERTICAL NAVIGATION -->
             <StackPanel Grid.Row="1">
               <Button x:Name="BtnNavPlay" Style="{StaticResource RailNavBtn}">
                 <Grid>
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="▶" FontSize="11.5" Foreground="#FFB168" Width="22" VerticalAlignment="Center"/>
+                    <Border x:Name="IndNavPlay" Width="3" Height="18" CornerRadius="1.5" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0" Visibility="Visible"/>
+                    <TextBlock Text="▶" FontSize="11.5" Foreground="#F39C52" Width="22" VerticalAlignment="Center"/>
                     <TextBlock x:Name="LblNavPlay" Text="Play" VerticalAlignment="Center"/>
                   </StackPanel>
                 </Grid>
@@ -1627,7 +1691,8 @@ try {
               <Button x:Name="BtnNavSettings" Style="{StaticResource RailNavBtn}">
                 <Grid>
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="⚙" FontSize="13.5" Foreground="#A99BB3" Width="22" VerticalAlignment="Center"/>
+                    <Border x:Name="IndNavSettings" Width="3" Height="18" CornerRadius="1.5" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0" Visibility="Hidden"/>
+                    <TextBlock Text="⚙" FontSize="14" Foreground="#8F98AD" Width="22" VerticalAlignment="Center"/>
                     <TextBlock x:Name="LblNavSettings" Text="Settings" VerticalAlignment="Center"/>
                   </StackPanel>
                 </Grid>
@@ -1635,272 +1700,283 @@ try {
               <Button x:Name="BtnNavMods" Style="{StaticResource RailNavBtn}">
                 <Grid>
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="❖" FontSize="13" Foreground="#A99BB3" Width="22" VerticalAlignment="Center"/>
+                    <Border x:Name="IndNavMods" Width="3" Height="18" CornerRadius="1.5" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0" Visibility="Hidden"/>
+                    <TextBlock Text="❖" FontSize="13.5" Foreground="#8F98AD" Width="22" VerticalAlignment="Center"/>
                     <TextBlock x:Name="LblNavMods" Text="Mods" VerticalAlignment="Center"/>
                   </StackPanel>
                   <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="{StaticResource ViceSunset}" CornerRadius="9" Padding="7,1">
-                    <TextBlock x:Name="TxtNavModsPill" Text="75" FontSize="10.2" FontWeight="Black" Foreground="#140A12"/>
+                    <TextBlock x:Name="TxtNavModsPill" Text="75" FontSize="10.2" FontWeight="Black" Foreground="#140B10"/>
                   </Border>
                 </Grid>
               </Button>
               <Button x:Name="BtnNavSystem" Style="{StaticResource RailNavBtn}">
                 <Grid>
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="◈" FontSize="13" Foreground="#A99BB3" Width="22" VerticalAlignment="Center"/>
+                    <Border x:Name="IndNavSystem" Width="3" Height="18" CornerRadius="1.5" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0" Visibility="Hidden"/>
+                    <TextBlock Text="◈" FontSize="13.5" Foreground="#8F98AD" Width="22" VerticalAlignment="Center"/>
                     <TextBlock x:Name="LblNavSystem" Text="System" VerticalAlignment="Center"/>
                   </StackPanel>
                 </Grid>
               </Button>
             </StackPanel>
 
-            <!-- RAIL FOOTER CARDS (SHORTCUT + PC STATUS, LIKE VODKA'S BOTTOM RAIL CARDS) -->
+            <!-- RAIL BOTTOM UTILITY CARDS -->
             <StackPanel Grid.Row="2">
-              <Button x:Name="BtnRailShortcut" Style="{StaticResource VodkaBtn}" Height="38" Background="#231428" HorizontalContentAlignment="Stretch" Padding="11,0" Margin="0,0,0,7">
+              <Button x:Name="BtnRailShortcut" Style="{StaticResource VodkaBtn}" Height="40" Background="#191C26" BorderBrush="#282D3D" HorizontalContentAlignment="Stretch" Padding="12,0" Margin="0,0,0,8">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                  <TextBlock Text="✦" FontSize="12" Foreground="#FFB168" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                  <TextBlock x:Name="LblRailShortcut" Text="Desktop Shortcut" FontSize="11.6" FontWeight="Bold" Foreground="#FFE0C6" VerticalAlignment="Center"/>
+                  <TextBlock Text="✦" FontSize="12" Foreground="#F39C52" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="LblRailShortcut" Text="Desktop Shortcut" FontSize="11.8" FontWeight="Bold" Foreground="#ECEFF6" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
-              <Border x:Name="CardRailPc" Background="#171122" CornerRadius="8" Padding="11,9" Cursor="Hand">
+              <Border x:Name="CardRailPc" Background="#171A24" BorderBrush="#252938" BorderThickness="1" CornerRadius="10" Padding="12,10" Cursor="Hand">
                 <StackPanel>
                   <Grid>
-                    <TextBlock x:Name="TxtRailGpu" Text="RX 6700 XT" FontSize="11.6" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="TxtRailScore" HorizontalAlignment="Right" Text="79%" FontSize="11" FontWeight="Black" Foreground="#FFB168"/>
+                    <TextBlock x:Name="TxtRailGpu" Text="RX 6700 XT" FontSize="12" FontWeight="Bold" Foreground="#F4F6FA" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtRailScore" HorizontalAlignment="Right" Text="70%" FontSize="11.5" FontWeight="Black" Foreground="#F39C52"/>
                   </Grid>
-                  <TextBlock x:Name="TxtRailSub" Text="12 GB · Ready" FontSize="10.5" Foreground="#A99BB3" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="TxtRailSub" Text="12 GB · Ready" FontSize="10.8" Foreground="#8F98AD" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </Border>
             </StackPanel>
           </Grid>
 
-          <!-- INSET SLIGHTLY LIGHTER ROUNDED CONTENT PAGE -->
-          <Border x:Name="ContentPageBorder" Grid.Column="1" Background="#140F1D" BorderBrush="#1CFFFFFF" BorderThickness="1,1,0,0" CornerRadius="12,0,0,0">
-            <Grid Margin="24,13,24,10">
+          <!-- SPACIOUS INSET CONTENT PAGE -->
+          <Border x:Name="ContentPageBorder" Grid.Column="1" Background="#14161E" BorderBrush="#232735" BorderThickness="1,1,0,0" CornerRadius="14,0,0,0">
+            <Grid Margin="28,18,28,14">
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
               </Grid.RowDefinitions>
 
-              <!-- BIG PAGE TITLE + SUBTITLE -->
-              <Grid Grid.Row="0" Margin="0,0,0,9">
+              <!-- PAGE HEADER -->
+              <Grid Grid.Row="0" Margin="0,0,0,14">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
-                  <TextBlock x:Name="TxtPageTitle" Text="Ready to play" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="23" FontWeight="ExtraBold" Foreground="#FFFFFF"/>
-                  <TextBlock x:Name="TxtPageSub" Text="" FontSize="11.8" Foreground="#A99BB3" Margin="0,2,0,0"/>
+                  <TextBlock x:Name="TxtPageTitle" Text="Ready to play" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="25" FontWeight="ExtraBold" Foreground="#F4F6FA"/>
+                  <TextBlock x:Name="TxtPageSub" Text="" FontSize="12.2" Foreground="#8F98AD" Margin="0,3,0,0"/>
                 </StackPanel>
                 <Button x:Name="BtnPageAction" Grid.Column="1" Content="" Style="{StaticResource VodkaBtn}" VerticalAlignment="Center" Visibility="Collapsed"/>
               </Grid>
 
-              <!-- ==================== PAGE 1: PLAY (EXACT VODKA FLOW + OFFICIAL ARTWORK BANNER) ==================== -->
+              <!-- ==================== PAGE 1: PLAY (OPEN, AIRY, PROMINENT 242PX ARTWORK SHOWCASE) ==================== -->
               <ScrollViewer x:Name="ViewPlay" Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="0,0,6,0">
-                  <!-- LIVE FACTS STATUS BAR (4 CLICKABLE DOTS) -->
-                  <WrapPanel Margin="0,0,0,8">
-                    <Button x:Name="BtnFactGame" Style="{StaticResource FactPillBtn}" Height="26">
+                <StackPanel Margin="0,0,8,10">
+                  <!-- LIVE STATUS FACTS -->
+                  <WrapPanel Margin="0,0,0,14">
+                    <Button x:Name="BtnFactGame" Style="{StaticResource FactPillBtn}">
                       <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="DotFactGame" Width="7.5" Height="7.5" Fill="#FFB168" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="DotFactGame" Width="7.5" Height="7.5" Fill="#F39C52" Margin="0,0,7,0" VerticalAlignment="Center"/>
                         <TextBlock x:Name="TxtFactGame" Text="Game folder" VerticalAlignment="Center"/>
                       </StackPanel>
                     </Button>
-                    <Button x:Name="BtnFactRuntimes" Style="{StaticResource FactPillBtn}" Height="26">
+                    <Button x:Name="BtnFactRuntimes" Style="{StaticResource FactPillBtn}">
                       <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="DotFactRuntimes" Width="7.5" Height="7.5" Fill="#67D49A" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="DotFactRuntimes" Width="7.5" Height="7.5" Fill="#34D399" Margin="0,0,7,0" VerticalAlignment="Center"/>
                         <TextBlock x:Name="TxtFactRuntimes" Text="Runtimes ready" VerticalAlignment="Center"/>
                       </StackPanel>
                     </Button>
-                    <Button x:Name="BtnFactShaders" Style="{StaticResource FactPillBtn}" Height="26">
+                    <Button x:Name="BtnFactShaders" Style="{StaticResource FactPillBtn}">
                       <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="DotFactShaders" Width="7.5" Height="7.5" Fill="#67D49A" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="DotFactShaders" Width="7.5" Height="7.5" Fill="#34D399" Margin="0,0,7,0" VerticalAlignment="Center"/>
                         <TextBlock x:Name="TxtFactShaders" Text="Shaders ready" VerticalAlignment="Center"/>
                       </StackPanel>
                     </Button>
-                    <Button x:Name="BtnFactArabic" Style="{StaticResource FactPillBtn}" Height="26">
+                    <Button x:Name="BtnFactArabic" Style="{StaticResource FactPillBtn}">
                       <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="DotFactArabic" Width="7.5" Height="7.5" Fill="#EE4F84" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="TxtFactArabic" Text="Arabic &amp; Mods" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="DotFactArabic" Width="7.5" Height="7.5" Fill="#34D399" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtFactArabic" Text="Arabic pack" VerticalAlignment="Center"/>
                       </StackPanel>
                     </Button>
                   </WrapPanel>
 
-                  <!-- COMPACT VICECORE OFFICIAL ARTWORK HERO CAROUSEL (108px TALL, ZERO CLIP OVERFLOW) -->
-                  <Border x:Name="HeroCard" Height="108" CornerRadius="10" Background="#0E0A16" Margin="0,0,0,8" ClipToBounds="True">
+                  <!-- PROMINENT CINEMATIC ARTWORK HERO CAROUSEL (224px TALL, CRYSTAL BRIGHT ARTWORK) -->
+                  <Border x:Name="HeroCard" Height="224" CornerRadius="14" Background="#0F1118" BorderBrush="#292E3F" BorderThickness="1" Margin="0,0,0,14" ClipToBounds="True">
                     <Grid x:Name="HeroClipHost">
                       <Grid x:Name="FullArtStage" FlowDirection="LeftToRight" IsHitTestVisible="False">
                         <Image x:Name="ImgSlideA" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" Opacity="1"/>
                         <Image x:Name="ImgSlideB" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" Opacity="0"/>
                       </Grid>
+                      <!-- Subtle bottom-only cinematic gradient so characters & colors remain vivid -->
                       <Border IsHitTestVisible="False">
                         <Border.Background>
                           <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="#200B0811" Offset="0.00"/>
-                            <GradientStop Color="#520B0811" Offset="0.45"/>
-                            <GradientStop Color="#E80B0811" Offset="1.00"/>
+                            <GradientStop Color="#000D0E13" Offset="0.00"/>
+                            <GradientStop Color="#140D0E13" Offset="0.54"/>
+                            <GradientStop Color="#E20D0E13" Offset="1.00"/>
                           </LinearGradientBrush>
                         </Border.Background>
                       </Border>
-                      <Grid Margin="12,8">
+                      <Grid Margin="18,14">
                         <Grid.RowDefinitions>
                           <RowDefinition Height="Auto"/>
                           <RowDefinition Height="*"/>
                           <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <Image x:Name="ImgHeroLogo" Grid.Row="0" Height="30" HorizontalAlignment="Left" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
-                        <Grid Grid.Row="2">
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                          </Grid.ColumnDefinitions>
-                          <TextBlock x:Name="TxtHeroTitle" Grid.Column="0" Text="" FontSize="14.5" FontWeight="Black" Foreground="#FFFFFF" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"/>
-                          <Border Grid.Column="1" FlowDirection="LeftToRight" Background="#B0100B18" CornerRadius="7" Padding="4,3" Margin="10,0,0,0">
-                            <StackPanel>
-                              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="BtnScenePrev" Content="◀" Style="{StaticResource SlidePillBtn}" Width="21" Height="21" Padding="0" Margin="0,0,3,0"/>
-                                <StackPanel x:Name="ScenePillsHost" Orientation="Horizontal"/>
-                                <Button x:Name="BtnSceneNext" Content="▶" Style="{StaticResource SlidePillBtn}" Width="21" Height="21" Padding="0" Margin="3,0,3,0"/>
-                                <Button x:Name="BtnAutoToggle" Content="❚❚" Style="{StaticResource SlidePillBtn}" Width="23" Height="21" Padding="0" FontSize="8.8"/>
-                              </StackPanel>
-                              <Border Background="#26FFFFFF" Height="2" CornerRadius="1" Margin="2,3,2,0" ClipToBounds="True">
-                                <Border x:Name="AutoProgressBar" HorizontalAlignment="Left" Width="0" Background="{StaticResource ViceSunset}" CornerRadius="1"/>
+                        <Image x:Name="ImgHeroLogo" Grid.Row="0" Height="54" HorizontalAlignment="Left" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False">
+                          <Image.Effect>
+                            <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="2" Opacity="0.65"/>
+                          </Image.Effect>
+                        </Image>
+                        <!-- Frosted Glass Bottom Bar -->
+                        <Border Grid.Row="2" Background="#BA0D0E13" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="10" Padding="14,9">
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*"/>
+                              <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                              <TextBlock x:Name="TxtHeroTitle" Text="" FontSize="15.5" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
+                              <Border Background="#26FFFFFF" Height="2.5" CornerRadius="1.5" Margin="0,6,0,0" ClipToBounds="True">
+                                <Border x:Name="AutoProgressBar" HorizontalAlignment="Left" Width="0" Background="{StaticResource ViceSunset}" CornerRadius="1.5"/>
                               </Border>
                             </StackPanel>
-                          </Border>
-                        </Grid>
+                            <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal" VerticalAlignment="Center">
+                              <Button x:Name="BtnScenePrev" Content="◀" Style="{StaticResource SlidePillBtn}" Width="26" Height="26" Padding="0" Margin="0,0,4,0"/>
+                              <StackPanel x:Name="ScenePillsHost" Orientation="Horizontal"/>
+                              <Button x:Name="BtnSceneNext" Content="▶" Style="{StaticResource SlidePillBtn}" Width="26" Height="26" Padding="0" Margin="4,0,4,0"/>
+                              <Button x:Name="BtnAutoToggle" Content="❚❚" Style="{StaticResource SlidePillBtn}" Width="28" Height="26" Padding="0" FontSize="9.5"/>
+                            </StackPanel>
+                          </Grid>
+                        </Border>
                       </Grid>
                     </Grid>
                   </Border>
 
-                  <!-- GAME FOLDER SELECTOR BAR -->
-                  <Border Background="#1B1426" CornerRadius="10" Padding="12,6" Margin="0,0,0,8">
+                  <!-- GAME FOLDER CARD -->
+                  <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,0,0,16">
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
-                      <TextBlock x:Name="LblGameFolder" Grid.Column="0" Text="Game Folder" FontSize="12" FontWeight="Bold" Foreground="#F3EAEF" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                      <TextBox x:Name="TxtGameDir" Grid.Column="1" FlowDirection="LeftToRight" Style="{StaticResource VodkaInput}" Height="29" Margin="0,0,8,0"/>
-                      <Button x:Name="BtnBrowse" Grid.Column="2" Content="Select Folder..." Style="{StaticResource VodkaBtn}" Height="29"/>
+                      <TextBlock x:Name="LblGameFolder" Grid.Column="0" Text="Game Folder" FontSize="12.8" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                      <TextBox x:Name="TxtGameDir" Grid.Column="1" FlowDirection="LeftToRight" Style="{StaticResource VodkaInput}" Margin="0,0,10,0"/>
+                      <Button x:Name="BtnBrowse" Grid.Column="2" Content="Select Folder..." Style="{StaticResource VodkaBtn}"/>
                     </Grid>
                   </Border>
 
-                  <!-- VODKA QUICK GRAPHICS CARD (VRAM FIT BAR + HAIRLINE ROWS) -->
-                  <Border Background="#1B1426" CornerRadius="10" Padding="16,10">
+                  <!-- QUICK SETUP & LIVE VRAM FIT CARD -->
+                  <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,16">
                     <StackPanel>
-                      <Grid Margin="0,0,0,7">
-                        <TextBlock x:Name="LblQuickCardTitle" Text="Graphics" FontSize="13.8" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
-                        <Button x:Name="BtnAllSettings" HorizontalAlignment="Right" Content="All settings →" Style="{StaticResource GhostLinkBtn}" Padding="6,2"/>
+                      <Grid Margin="0,0,0,12">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Width="3.5" Height="17" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="LblQuickCardTitle" Text="Quick Setup &amp; VRAM Fit" FontSize="15" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Button x:Name="BtnAllSettings" HorizontalAlignment="Right" Content="All settings →" Style="{StaticResource GhostLinkBtn}"/>
                       </Grid>
 
-                      <!-- LIVE APPROXIMATE VRAM FIT BAR (EXACT VODKA FEATURE!) -->
-                      <Border Background="#140F1D" CornerRadius="8" Padding="11,8" Margin="0,0,0,7">
+                      <!-- LIVE APPROXIMATE VRAM FIT BAR -->
+                      <Border Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="10" Padding="14,11" Margin="0,0,0,12">
                         <StackPanel>
-                          <Grid Margin="0,0,0,5">
-                            <TextBlock x:Name="LblVramFit" Text="Approx. VRAM fit" FontSize="11.6" FontWeight="Bold" Foreground="#F3EAEF"/>
-                            <TextBlock x:Name="TxtVramUsage" HorizontalAlignment="Right" Text="6.4 / 10.6 GB usable" FontSize="11.2" FontWeight="SemiBold" Foreground="#B5A6BF"/>
+                          <Grid Margin="0,0,0,7">
+                            <TextBlock x:Name="LblVramFit" Text="Approx. VRAM fit" FontSize="12.2" FontWeight="Bold" Foreground="#F4F6FA"/>
+                            <TextBlock x:Name="TxtVramUsage" HorizontalAlignment="Right" Text="6.4 / 10.6 GB usable" FontSize="12" FontWeight="SemiBold" Foreground="#34D399"/>
                           </Grid>
-                          <Grid x:Name="VramTrackGrid" Height="8" Margin="0,0,0,5">
-                            <Border Background="#2A203B" CornerRadius="4"/>
+                          <Grid x:Name="VramTrackGrid" Height="9" Margin="0,0,0,8">
+                            <Border Background="#252A3A" CornerRadius="4.5"/>
                             <StackPanel x:Name="VramBarStack" Orientation="Horizontal" ClipToBounds="True">
-                              <Border x:Name="BarVramBase"  Height="8" Width="180" Background="#EE4F84"/>
-                              <Border x:Name="BarVramRes"   Height="8" Width="40"  Background="#FA7B72"/>
-                              <Border x:Name="BarVramExtra" Height="8" Width="50"  Background="#FFB168"/>
+                              <Border x:Name="BarVramBase"  Height="9" Width="180" Background="#E84D7B"/>
+                              <Border x:Name="BarVramRes"   Height="9" Width="40"  Background="#EF7568"/>
+                              <Border x:Name="BarVramExtra" Height="9" Width="50"  Background="#F39C52"/>
                             </StackPanel>
-                            <Border x:Name="VramLimitTick" Width="2" Height="11" Background="#FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="380,0,0,0"/>
+                            <Border x:Name="VramLimitTick" Width="2" Height="13" Background="#F4F6FA" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="380,0,0,0"/>
                           </Grid>
                           <Grid>
                             <WrapPanel VerticalAlignment="Center">
-                              <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
-                                <Border Width="7" Height="7" CornerRadius="2" Background="#EE4F84" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtLegBase" Text="Base 5.4" FontSize="10.4" Foreground="#B5A6BF"/>
+                              <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                                <Border Width="8" Height="8" CornerRadius="2" Background="#E84D7B" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtLegBase" Text="Base 5.4" FontSize="11" Foreground="#A5AEBF"/>
                               </StackPanel>
-                              <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
-                                <Border Width="7" Height="7" CornerRadius="2" Background="#FA7B72" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtLegRes" Text="Res 0.5" FontSize="10.4" Foreground="#B5A6BF"/>
+                              <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                                <Border Width="8" Height="8" CornerRadius="2" Background="#EF7568" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtLegRes" Text="Res 0.5" FontSize="11" Foreground="#A5AEBF"/>
                               </StackPanel>
                               <StackPanel Orientation="Horizontal">
-                                <Border Width="7" Height="7" CornerRadius="2" Background="#FFB168" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtLegExtra" Text="Features 0.8" FontSize="10.4" Foreground="#B5A6BF"/>
+                                <Border Width="8" Height="8" CornerRadius="2" Background="#F39C52" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtLegExtra" Text="Features 0.8" FontSize="11" Foreground="#A5AEBF"/>
                               </StackPanel>
                             </WrapPanel>
                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                              <TextBlock x:Name="TxtVramHint" Text="" FontSize="10.8" FontWeight="SemiBold" Foreground="#FFB168" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                              <Button x:Name="BtnTrimFit" Content="Trim to fit" Style="{StaticResource GhostLinkBtn}" Padding="6,1" FontSize="10.8" Visibility="Collapsed"/>
-                              <Button x:Name="BtnUndoFit" Content="Undo" Style="{StaticResource GhostLinkBtn}" Padding="6,1" FontSize="10.8" Visibility="Collapsed"/>
+                              <TextBlock x:Name="TxtVramHint" Text="" FontSize="11.2" FontWeight="SemiBold" Foreground="#34D399" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                              <Button x:Name="BtnTrimFit" Content="Trim to fit" Style="{StaticResource GhostLinkBtn}" Padding="8,2" FontSize="11.2" Visibility="Collapsed"/>
+                              <Button x:Name="BtnUndoFit" Content="Undo" Style="{StaticResource GhostLinkBtn}" Padding="8,2" FontSize="11.2" Visibility="Collapsed"/>
                             </StackPanel>
                           </Grid>
                         </StackPanel>
                       </Border>
 
-                      <!-- QUICK ROW 1: PRESET SEGMENTED BAR -->
-                      <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,6">
+                      <!-- QUICK ROW 1: PRESET -->
+                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,11">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock x:Name="LblQuickPreset" Text="Preset" FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF"/>
-                            <TextBlock x:Name="HintQuickPreset" Text="" FontSize="10.6" Foreground="#9E8FA9" Margin="0,1,0,0"/>
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="LblQuickPreset" Text="Preset" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/>
+                            <TextBlock x:Name="HintQuickPreset" Text="" FontSize="11.2" Foreground="#7E879B" Margin="0,2,0,0" TextWrapping="Wrap"/>
                           </StackPanel>
-                          <Border Grid.Column="1" Background="#120D1B" CornerRadius="8" Padding="3">
+                          <Border Grid.Column="1" Background="#11131B" BorderBrush="#232735" BorderThickness="1" CornerRadius="9" Padding="3">
                             <StackPanel Orientation="Horizontal">
-                              <Button x:Name="BtnPreset1"      Content="Balanced"        Style="{StaticResource SegBtn}" Height="27" Margin="0,0,2,0"/>
-                              <Button x:Name="BtnPresetPerf"   Content="Performance"     Style="{StaticResource SegBtn}" Height="27" Margin="0,0,2,0"/>
-                              <Button x:Name="BtnPreset2"      Content="Ultra Smooth 2x" Style="{StaticResource SegBtn}" Height="27" Margin="0,0,2,0"/>
-                              <Button x:Name="BtnPresetCustom" Content="Custom"          Style="{StaticResource SegBtn}" Height="27"/>
+                              <Button x:Name="BtnPreset1"      Content="Balanced"        Style="{StaticResource SegBtn}" Height="30" Margin="0,0,2,0"/>
+                              <Button x:Name="BtnPresetPerf"   Content="Performance"     Style="{StaticResource SegBtn}" Height="30" Margin="0,0,2,0"/>
+                              <Button x:Name="BtnPreset2"      Content="Ultra Smooth 2x" Style="{StaticResource SegBtn}" Height="30" Margin="0,0,2,0"/>
+                              <Button x:Name="BtnPresetCustom" Content="Custom"          Style="{StaticResource SegBtn}" Height="30"/>
                             </StackPanel>
                           </Border>
                         </Grid>
                       </Border>
 
                       <!-- QUICK ROW 2: CONSOLE PROFILE -->
-                      <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,6">
+                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,11">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock x:Name="LblQuickConsole" Text="Console profile" FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF"/>
-                            <TextBlock x:Name="HintQuickConsole" Text="" FontSize="10.6" Foreground="#9E8FA9" Margin="0,1,0,0"/>
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="LblQuickConsole" Text="Console profile" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/>
+                            <TextBlock x:Name="HintQuickConsole" Text="" FontSize="11.2" Foreground="#7E879B" Margin="0,2,0,0" TextWrapping="Wrap"/>
                           </StackPanel>
-                          <Border Grid.Column="1" Background="#120D1B" CornerRadius="8" Padding="3">
+                          <Border Grid.Column="1" Background="#11131B" BorderBrush="#232735" BorderThickness="1" CornerRadius="9" Padding="3">
                             <StackPanel Orientation="Horizontal">
-                              <Button x:Name="BtnConS" Content="Series S" Style="{StaticResource SegBtn}" Height="27" Width="94" Margin="0,0,2,0"/>
-                              <Button x:Name="BtnConX" Content="Series X" Style="{StaticResource SegBtn}" Height="27" Width="94"/>
+                              <Button x:Name="BtnConS" Content="Series S" Style="{StaticResource SegBtn}" Height="30" Width="108" Margin="0,0,2,0"/>
+                              <Button x:Name="BtnConX" Content="Series X" Style="{StaticResource SegBtn}" Height="30" Width="108"/>
                             </StackPanel>
                           </Border>
                         </Grid>
                       </Border>
 
                       <!-- QUICK ROW 3: RESOLUTION + UPSCALER + QUALITY -->
-                      <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,6">
+                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,11">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock x:Name="LblQuickDisplay" Text="Resolution &amp; Upscaler" FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF"/>
-                            <TextBlock x:Name="HintQuickDisplay" Text="" FontSize="10.6" Foreground="#9E8FA9" Margin="0,1,0,0"/>
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="LblQuickDisplay" Text="Resolution &amp; Upscaler" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/>
+                            <TextBlock x:Name="HintQuickDisplay" Text="" FontSize="11.2" Foreground="#7E879B" Margin="0,2,0,0" TextWrapping="Wrap"/>
                           </StackPanel>
                           <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <ComboBox x:Name="CbQuickRes" Height="29" Width="134" Margin="0,0,6,0"/>
-                            <ComboBox x:Name="CbQuickUp"  Height="29" Width="164" Margin="0,0,6,0"/>
-                            <ComboBox x:Name="CbQuickUpQ" Height="29" Width="134"/>
+                            <ComboBox x:Name="CbQuickRes" Width="148" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="CbQuickUp"  Width="178" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="CbQuickUpQ" Width="148"/>
                           </StackPanel>
                         </Grid>
                       </Border>
 
-                      <!-- QUICK ROW 4: FRAME GENERATION + QUICK TOGGLES -->
-                      <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,6,0,0">
+                      <!-- QUICK ROW 4: FRAME GEN + FPS + QUICK TOGGLES -->
+                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,11,0,2">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock x:Name="LblQuickFg" Text="Frame generation &amp; extras" FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF"/>
-                            <WrapPanel Margin="0,4,0,0">
-                              <CheckBox x:Name="ChkArabicMod" Content="Arabic Localization" Foreground="#FFD8BA" FontWeight="SemiBold" FontSize="11.2" Margin="0,0,12,0"/>
-                              <CheckBox x:Name="ChkOverlay"   Content="FPS Counter" FontSize="11.2" Margin="0,0,12,0"/>
-                              <CheckBox x:Name="ChkSkipIntro" Content="Skip Intro" FontSize="11.2" Margin="0,0,0,0"/>
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="LblQuickFg" Text="Frame generation &amp; extras" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/>
+                            <WrapPanel Margin="0,7,0,0">
+                              <CheckBox x:Name="ChkArabicMod" Content="Arabic Localization" FontWeight="SemiBold" Margin="0,0,18,0"/>
+                              <CheckBox x:Name="ChkOverlay"   Content="FPS Counter" Margin="0,0,18,0"/>
+                              <CheckBox x:Name="ChkSkipIntro" Content="Skip Intro"/>
                             </WrapPanel>
                           </StackPanel>
                           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <ComboBox x:Name="CbQuickFg" Height="29" Width="184" Margin="0,0,6,0"/>
-                            <ComboBox x:Name="CbQuickFps" Height="29" Width="154"/>
+                            <ComboBox x:Name="CbQuickFg"  Width="206" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="CbQuickFps" Width="168"/>
                           </StackPanel>
                         </Grid>
                       </Border>
@@ -1909,433 +1985,578 @@ try {
                 </StackPanel>
               </ScrollViewer>
 
-              <!-- ==================== PAGE 2: SETTINGS (5 SUB-TABS · VODKA HAIRLINE ROWS · MORE & SIMPLER!) ==================== -->
+              <!-- ==================== PAGE 2: SETTINGS (9 CLEAR CATEGORY CARDS WITH NAMED HEADERS ABOVE EACH!) ==================== -->
               <Grid x:Name="ViewSettings" Grid.Row="1" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="12"/>
+                  <RowDefinition Height="14"/>
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- 5-SECTION SEGMENTED SUB-TAB BAR -->
+                <!-- CATEGORY FILTER PILLS (ALL + 5 FOCUSED GROUPS) + RESET OPTIMAL -->
                 <Grid Grid.Row="0">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
-                  <Border Grid.Column="0" HorizontalAlignment="Left" Background="#0E0A16" CornerRadius="8" Padding="3">
+                  <Border Grid.Column="0" HorizontalAlignment="Left" Background="#11131B" BorderBrush="#242836" BorderThickness="1" CornerRadius="10" Padding="4">
                     <StackPanel Orientation="Horizontal">
+                      <Button x:Name="BtnSetAll"      Content="All"               Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
                       <Button x:Name="BtnSetDisplay"  Content="Display"           Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
                       <Button x:Name="BtnSetUpscale"  Content="Upscaling &amp; FG" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
                       <Button x:Name="BtnSetQuality"  Content="Quality &amp; World" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
-                      <Button x:Name="BtnSetControls" Content="Controls &amp; Arabic" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
+                      <Button x:Name="BtnSetControls" Content="Arabic &amp; Input" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
                       <Button x:Name="BtnSetEngine"   Content="Engine &amp; Advanced" Style="{StaticResource SegBtn}"/>
                     </StackPanel>
                   </Border>
-                  <Button x:Name="BtnResetOptimal" Grid.Column="1" Content="Reset Optimal" Style="{StaticResource VodkaBtn}" Height="32"/>
+                  <Button x:Name="BtnResetOptimal" Grid.Column="1" Content="Reset Optimal" Style="{StaticResource VodkaBtn}" Height="36"/>
                 </Grid>
 
-                <!-- SETTINGS SCROLLABLE CONTENT CARD -->
-                <Border Grid.Row="2" Background="#1B1426" CornerRadius="10" Padding="20,6">
-                  <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid>
-                      <!-- SUB-TAB 1: DISPLAY -->
-                      <StackPanel x:Name="SubSetDisplay" Visibility="Visible">
-                        <Border Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblRes" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescRes" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbResolution" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblWin" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescWin" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbWindow" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblFps" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescFps" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbFrameRate" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblVSync" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescVSync" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkVSync" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblTearing" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescTearing" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkAllowTearing" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblPacing" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescPacing" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkEvenPacing" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblOverlayRow" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescOverlayRow" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkOverlaySet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblHideBanner" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescHideBanner" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkHidePipelineBanner" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
-                        </Border>
-                      </StackPanel>
+                <!-- SCROLLABLE CATEGORIZED SETTINGS STACK -->
+                <ScrollViewer x:Name="SettingsScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                  <StackPanel Margin="0,0,8,12">
 
-                      <!-- SUB-TAB 2: UPSCALING & FRAME GEN -->
-                      <StackPanel x:Name="SubSetUpscale" Visibility="Collapsed">
-                        <Border Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblUp" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescUp" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbUpscaler" Grid.Column="1"/>
-                          </Grid>
+                    <!-- ===== GROUP 1: DISPLAY (2 NAMED CATEGORY BLOCKS) ===== -->
+                    <StackPanel x:Name="GrpDisplay">
+                      <!-- CATEGORY 1 HEADER -->
+                      <Grid Margin="2,2,2,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
+                          <TextBlock x:Name="CatTitleDisplay1" Text="Screen &amp; Output" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubDisplay1" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
+                          <TextBlock x:Name="CatCntDisplay1" Text="3" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblUpQ" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescUpQ" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbUpscaleQuality" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblFg" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescFg" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbFrameGen" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblLat" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescLat" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbAntiLag" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblSharp" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescSharp" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbSharpening" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblDlssPreset" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescDlssPreset" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbDlssPreset" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblDlss5" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFD8BA"/><TextBlock x:Name="DescDlss5" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbDlss5" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblDlssgSm86" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFD8BA"/><TextBlock x:Name="DescDlssgSm86" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbDlssgSm86" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblOptiScaler" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFD8BA"/><TextBlock x:Name="DescOptiScaler" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbOptiScaler" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                      </StackPanel>
+                      </Grid>
+                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,18">
+                        <StackPanel>
+                          <Border Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblRes" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescRes" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbResolution" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblWin" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescWin" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbWindow" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblFps" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescFps" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbFrameRate" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </Border>
 
-                      <!-- SUB-TAB 3: QUALITY & WORLD -->
-                      <StackPanel x:Name="SubSetQuality" Visibility="Collapsed">
-                        <Border Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblCon" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescCon" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbConsole" Grid.Column="1"/>
-                          </Grid>
+                      <!-- CATEGORY 2 HEADER -->
+                      <Grid Margin="2,0,2,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
+                          <TextBlock x:Name="CatTitleDisplay2" Text="Sync, Pacing &amp; Overlay" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubDisplay2" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
+                          <TextBlock x:Name="CatCntDisplay2" Text="5" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblRt" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescRt" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbRenderProfile" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblTex" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescTex" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbTextureDetail" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblTexStream" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescTexStream" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbTexStreaming" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblDof" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescDof" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbDepthOfField" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblBlur" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescBlur" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbMotionBlur" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblWeather" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescWeather" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkWeatherFix" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
-                        </Border>
-                      </StackPanel>
+                      </Grid>
+                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,20">
+                        <StackPanel>
+                          <Border Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblVSync" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescVSync" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkVSync" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblTearing" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescTearing" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkAllowTearing" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblPacing" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescPacing" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkEvenPacing" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblOverlayRow" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescOverlayRow" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkOverlaySet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblHideBanner" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescHideBanner" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkHidePipelineBanner" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
 
-                      <!-- SUB-TAB 4: CONTROLS & ARABIC -->
-                      <StackPanel x:Name="SubSetControls" Visibility="Collapsed">
-                        <Border Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblArModRow" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFD8BA"/><TextBlock x:Name="DescArModRow" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkArabicModSet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
+                    <!-- ===== GROUP 2: UPSCALING & FRAME GEN (2 NAMED CATEGORY BLOCKS) ===== -->
+                    <StackPanel x:Name="GrpUpscale">
+                      <!-- CATEGORY 3 HEADER -->
+                      <Grid Margin="2,0,2,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
+                          <TextBlock x:Name="CatTitleUpscale1" Text="Upscaling &amp; Frame Generation" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubUpscale1" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
+                          <TextBlock x:Name="CatCntUpscale1" Text="5" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblArFont" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescArFont" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbArabicFont" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblLoc" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescLoc" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbGameLocale" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblCtrl" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescCtrl" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbControls" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblPrm" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescPrm" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbPrompts" Grid.Column="1"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblRawMouse" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescRawMouse" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkRawMouseThread" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblSkipRow" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescSkipRow" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkSkipIntroSet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
-                        </Border>
-                      </StackPanel>
+                      </Grid>
+                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,18">
+                        <StackPanel>
+                          <Border Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblUp" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescUp" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbUpscaler" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblUpQ" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescUpQ" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbUpscaleQuality" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblFg" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescFg" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbFrameGen" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblLat" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescLat" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbAntiLag" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblSharp" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescSharp" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbSharpening" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </Border>
 
-                      <!-- SUB-TAB 5: ENGINE & ADVANCED (NEW v1.3.0 LEADER FIXES EXPOSED SIMPLY!) -->
-                      <StackPanel x:Name="SubSetEngine" Visibility="Collapsed">
-                        <Border Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblHeapHelpers" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFD8BA"/><TextBlock x:Name="DescHeapHelpers" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkHeapPassHelpers" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
+                      <!-- CATEGORY 4 HEADER -->
+                      <Grid Margin="2,0,2,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
+                          <TextBlock x:Name="CatTitleUpscale2" Text="Advanced Models &amp; Bridges" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubUpscale2" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
+                          <TextBlock x:Name="CatCntUpscale2" Text="4" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblKeepSrv" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescKeepSrv" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkKeepSrvLayout" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
+                      </Grid>
+                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,20">
+                        <StackPanel>
+                          <Border Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlssPreset" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlssPreset" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbDlssPreset" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlss5" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlss5" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbDlss5" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlssgSm86" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlssgSm86" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbDlssgSm86" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblOptiScaler" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescOptiScaler" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbOptiScaler" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+
+                    <!-- ===== GROUP 3: QUALITY & WORLD (1 NAMED CATEGORY BLOCK) ===== -->
+                    <StackPanel x:Name="GrpQuality">
+                      <!-- CATEGORY 5 HEADER -->
+                      <Grid Margin="2,0,2,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
+                          <TextBlock x:Name="CatTitleQuality" Text="Graphics &amp; World Quality" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubQuality" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
+                          <TextBlock x:Name="CatCntQuality" Text="7" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblMeshGuard" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescMeshGuard" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkGuardMeshIndirect" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
+                      </Grid>
+                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,20">
+                        <StackPanel>
+                          <Border Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblCon" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescCon" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbConsole" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblRt" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescRt" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbRenderProfile" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblTex" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescTex" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbTextureDetail" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblTexStream" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescTexStream" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbTexStreaming" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDof" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDof" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbDepthOfField" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblBlur" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescBlur" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbMotionBlur" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblWeather" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescWeather" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkWeatherFix" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+
+                    <!-- ===== GROUP 4: ARABIC & CONTROLS (2 NAMED CATEGORY BLOCKS) ===== -->
+                    <StackPanel x:Name="GrpControls">
+                      <!-- CATEGORY 6 HEADER -->
+                      <Grid Margin="2,0,2,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
+                          <TextBlock x:Name="CatTitleArabic" Text="Arabic Localization &amp; Language" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubArabic" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
+                          <TextBlock x:Name="CatCntArabic" Text="3" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblEcoQos" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescEcoQos" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkDisableEcoQos" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
+                      </Grid>
+                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,18">
+                        <StackPanel>
+                          <Border Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblArModRow" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescArModRow" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkArabicModSet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblArFont" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescArFont" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbArabicFont" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblLoc" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescLoc" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbGameLocale" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </Border>
+
+                      <!-- CATEGORY 7 HEADER -->
+                      <Grid Margin="2,0,2,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
+                          <TextBlock x:Name="CatTitleInput" Text="Controls &amp; Fast Input" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubInput" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
+                          <TextBlock x:Name="CatCntInput" Text="4" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblSubrender" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescSubrender" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbSubrenderWorkers" Grid.Column="1"/>
-                          </Grid>
+                      </Grid>
+                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,20">
+                        <StackPanel>
+                          <Border Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblCtrl" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescCtrl" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbControls" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblPrm" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescPrm" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbPrompts" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblRawMouse" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescRawMouse" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkRawMouseThread" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblSkipRow" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescSkipRow" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkSkipIntroSet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+
+                    <!-- ===== GROUP 5: ENGINE & ADVANCED (2 NAMED CATEGORY BLOCKS) ===== -->
+                    <StackPanel x:Name="GrpEngine">
+                      <!-- CATEGORY 8 HEADER -->
+                      <Grid Margin="2,0,2,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
+                          <TextBlock x:Name="CatTitleEngine1" Text="GPU &amp; Engine Optimizations" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubEngine1" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
+                          <TextBlock x:Name="CatCntEngine1" Text="4" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblManifest" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescManifest" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <ComboBox x:Name="CbWarmManifest" Grid.Column="1"/>
-                          </Grid>
+                      </Grid>
+                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,18">
+                        <StackPanel>
+                          <Border Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblHeapHelpers" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescHeapHelpers" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkHeapPassHelpers" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblKeepSrv" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescKeepSrv" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkKeepSrvLayout" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblMeshGuard" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescMeshGuard" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkGuardMeshIndirect" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblEcoQos" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescEcoQos" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkDisableEcoQos" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </Border>
+
+                      <!-- CATEGORY 9 HEADER -->
+                      <Grid Margin="2,0,2,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
+                          <TextBlock x:Name="CatTitleEngine2" Text="CPU Threads, Cache &amp; Launch Flags" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubEngine2" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
+                          <TextBlock x:Name="CatCntEngine2" Text="5" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblRebar" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescRebar" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkRebarLockFree" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblECore" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescECore" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <CheckBox x:Name="ChkECoreOffload" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                          </Grid>
-                        </Border>
-                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
-                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="280"/></Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblExtra" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescExtra" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
-                            <TextBox x:Name="TxtExtra" Grid.Column="1" FlowDirection="LeftToRight" Style="{StaticResource VodkaInput}"/>
-                          </Grid>
-                        </Border>
-                      </StackPanel>
-                    </Grid>
-                  </ScrollViewer>
-                </Border>
+                      </Grid>
+                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,10">
+                        <StackPanel>
+                          <Border Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblSubrender" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescSubrender" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbSubrenderWorkers" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblManifest" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescManifest" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbWarmManifest" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblRebar" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescRebar" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkRebarLockFree" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblECore" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescECore" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkECoreOffload" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="290"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblExtra" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescExtra" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <TextBox x:Name="TxtExtra" Grid.Column="1" FlowDirection="LeftToRight" Style="{StaticResource VodkaInput}"/>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </StackPanel>
+                </ScrollViewer>
               </Grid>
 
-              <!-- ==================== PAGE 3: MODS (CLEAN 2-COLUMN VODKA CARD LAYOUT) ==================== -->
+              <!-- ==================== PAGE 3: MODS (SPACIOUS 2-COLUMN MANAGER) ==================== -->
               <Grid x:Name="ViewMods" Grid.Row="1" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="10"/>
+                  <RowDefinition Height="12"/>
                   <RowDefinition Height="*"/>
                   <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Background="#1B1426" CornerRadius="10" Padding="14,10">
+                <Border Grid.Row="0" Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="16,12">
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                      <CheckBox x:Name="ChkEnableMods" Content="" Foreground="#FFFFFF" FontWeight="Bold" Margin="0,0,0,3"/>
-                      <TextBlock x:Name="TxtModGuide" Text="" FontSize="11" Foreground="#A99BB3" TextWrapping="Wrap"/>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                      <CheckBox x:Name="ChkEnableMods" Content="" Foreground="#F4F6FA" FontWeight="Bold" Margin="0,0,0,4"/>
+                      <TextBlock x:Name="TxtModGuide" Text="" FontSize="11.4" Foreground="#8F98AD" TextWrapping="Wrap"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                      <Button x:Name="BtnAddLocalMod" Content="" Style="{StaticResource AccentBtn}" Height="32" Margin="0,0,8,0"/>
-                      <Button x:Name="BtnOpenModsDir" Content="" Style="{StaticResource VodkaBtn}" Height="32"/>
+                      <Button x:Name="BtnAddLocalMod" Content="" Style="{StaticResource AccentBtn}" Height="35" Margin="0,0,8,0"/>
+                      <Button x:Name="BtnOpenModsDir" Content="" Style="{StaticResource VodkaBtn}" Height="35"/>
                     </StackPanel>
                   </Grid>
                 </Border>
 
                 <Grid Grid.Row="2">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.55*"/>
-                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="1.58*"/>
+                    <ColumnDefinition Width="14"/>
                     <ColumnDefinition Width="0.90*"/>
                   </Grid.ColumnDefinitions>
 
-                  <Border Grid.Column="0" Background="#1B1426" CornerRadius="10" Padding="14,11">
+                  <Border Grid.Column="0" Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="16,13">
                     <Grid>
                       <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/><RowDefinition Height="8"/>
-                        <RowDefinition Height="*"/><RowDefinition Height="8"/>
-                        <RowDefinition Height="Auto"/><RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="10"/>
+                        <RowDefinition Height="*"/><RowDefinition Height="10"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="10"/>
                         <RowDefinition Height="Auto"/>
                       </Grid.RowDefinitions>
                       <Grid Grid.Row="0">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="156"/></Grid.ColumnDefinitions>
-                        <TextBlock x:Name="LblCatalogMods" Grid.Column="0" Text="" FontSize="12" FontWeight="Bold" Foreground="#FFB168" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBox x:Name="TxtModSearch" Grid.Column="1" Style="{StaticResource VodkaInput}" Height="30" Margin="0,0,8,0"/>
-                        <ComboBox x:Name="CbModCat" Grid.Column="2" Height="30" FontSize="11"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="172"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="LblCatalogMods" Grid.Column="0" Text="" FontSize="13" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <TextBox x:Name="TxtModSearch" Grid.Column="1" Style="{StaticResource VodkaInput}" Height="33" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="CbModCat" Grid.Column="2" Height="33" FontSize="11.5"/>
                       </Grid>
                       <ListBox x:Name="LstCatalogMods" Grid.Row="2" Background="Transparent" BorderThickness="0" Padding="0,0,6,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-                      <Border Grid.Row="4" Background="#140F1D" CornerRadius="8" Padding="11,8">
+                      <Border Grid.Row="4" Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="10" Padding="13,10">
                         <StackPanel>
-                          <Grid Margin="0,0,0,3">
-                            <TextBlock x:Name="TxtModDetTitle" Text="" FontSize="12.2" FontWeight="Bold" Foreground="#FFFFFF"/>
-                            <TextBlock x:Name="TxtModDetMeta" HorizontalAlignment="Right" Text="" FontSize="10.2" Foreground="#FFB168"/>
+                          <Grid Margin="0,0,0,4">
+                            <TextBlock x:Name="TxtModDetTitle" Text="" FontSize="12.8" FontWeight="Bold" Foreground="#F4F6FA"/>
+                            <TextBlock x:Name="TxtModDetMeta" HorizontalAlignment="Right" Text="" FontSize="10.8" Foreground="#F39C52"/>
                           </Grid>
-                          <TextBlock x:Name="TxtModDetWhat" Text="" FontSize="11" Foreground="#DDD1E3" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                          <TextBlock x:Name="TxtModDetHow"  Text="" FontSize="10.6" FontWeight="SemiBold" Foreground="#FFD8BA" TextWrapping="Wrap"/>
+                          <TextBlock x:Name="TxtModDetWhat" Text="" FontSize="11.5" Foreground="#C8CFDE" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                          <TextBlock x:Name="TxtModDetHow"  Text="" FontSize="11.2" FontWeight="SemiBold" Foreground="#F39C52" TextWrapping="Wrap"/>
                         </StackPanel>
                       </Border>
                       <WrapPanel Grid.Row="6">
-                        <Button x:Name="BtnModInstall" Content="" Style="{StaticResource AccentBtn}" Height="31" Margin="0,0,7,0"/>
-                        <Button x:Name="BtnModOpenUrl" Content="" Style="{StaticResource VodkaBtn}"  Height="31" Margin="0,0,7,0"/>
-                        <Button x:Name="BtnModSyncPw"  Content="" Style="{StaticResource VodkaBtn}"  Height="31"/>
+                        <Button x:Name="BtnModInstall" Content="" Style="{StaticResource AccentBtn}" Height="34" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnModOpenUrl" Content="" Style="{StaticResource VodkaBtn}"  Height="34" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnModSyncPw"  Content="" Style="{StaticResource VodkaBtn}"  Height="34"/>
                       </WrapPanel>
                     </Grid>
                   </Border>
 
-                  <Border Grid.Column="2" Background="#1B1426" CornerRadius="10" Padding="14,11">
+                  <Border Grid.Column="2" Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="16,13">
                     <Grid>
                       <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/><RowDefinition Height="8"/>
-                        <RowDefinition Height="*"/><RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="10"/>
+                        <RowDefinition Height="*"/><RowDefinition Height="10"/>
                         <RowDefinition Height="Auto"/>
                       </Grid.RowDefinitions>
                       <Grid Grid.Row="0">
-                        <TextBlock x:Name="LblInstalledMods" Text="" FontSize="12" FontWeight="Bold" Foreground="#FFB168" VerticalAlignment="Center"/>
-                        <Border HorizontalAlignment="Right" Background="{StaticResource ViceSunset}" CornerRadius="8" Padding="7,1">
-                          <TextBlock x:Name="TxtInstalledCount" Text="0" FontSize="10.2" FontWeight="Black" Foreground="#140A12"/>
+                        <TextBlock x:Name="LblInstalledMods" Text="" FontSize="13" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                        <Border HorizontalAlignment="Right" Background="{StaticResource ViceSunset}" CornerRadius="8" Padding="8,1.5">
+                          <TextBlock x:Name="TxtInstalledCount" Text="0" FontSize="10.6" FontWeight="Black" Foreground="#140B10"/>
                         </Border>
                       </Grid>
                       <ListBox x:Name="LstInstalledMods" Grid.Row="2" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
                       <WrapPanel Grid.Row="4">
-                        <Button x:Name="BtnModToggle"  Content="" Style="{StaticResource VodkaBtn}" Height="30" Padding="10,0" FontSize="11" Margin="0,0,5,0"/>
-                        <Button x:Name="BtnModRemove"  Content="" Style="{StaticResource VodkaBtn}" Height="30" Padding="10,0" FontSize="11" Margin="0,0,5,0"/>
-                        <Button x:Name="BtnModRefresh" Content="" Style="{StaticResource VodkaBtn}" Height="30" Padding="10,0" FontSize="11"/>
+                        <Button x:Name="BtnModToggle"  Content="" Style="{StaticResource VodkaBtn}" Height="32" Padding="11,0" FontSize="11.4" Margin="0,0,6,0"/>
+                        <Button x:Name="BtnModRemove"  Content="" Style="{StaticResource VodkaBtn}" Height="32" Padding="11,0" FontSize="11.4" Margin="0,0,6,0"/>
+                        <Button x:Name="BtnModRefresh" Content="" Style="{StaticResource VodkaBtn}" Height="32" Padding="11,0" FontSize="11.4"/>
                       </WrapPanel>
                     </Grid>
                   </Border>
                 </Grid>
 
-                <TextBlock x:Name="TxtModStatus" Grid.Row="3" FontSize="11.2" FontWeight="SemiBold" Foreground="#FFD8BA" Margin="2,6,2,0" Text=""/>
+                <TextBlock x:Name="TxtModStatus" Grid.Row="3" FontSize="11.6" FontWeight="SemiBold" Foreground="#F39C52" Margin="2,8,2,0" Text=""/>
               </Grid>
 
               <!-- ==================== PAGE 4: SYSTEM (HARDWARE, RUNTIMES, STORAGE, TOOLS) ==================== -->
               <ScrollViewer x:Name="ViewSystem" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                  <!-- 4 STAT TILES -->
-                  <Grid Margin="0,0,0,12">
+                <StackPanel Margin="0,0,8,10">
+                  <!-- 4 CLEAN STAT TILES -->
+                  <Grid Margin="0,0,0,16">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
+                      <ColumnDefinition Width="*"/><ColumnDefinition Width="12"/>
+                      <ColumnDefinition Width="*"/><ColumnDefinition Width="12"/>
+                      <ColumnDefinition Width="*"/><ColumnDefinition Width="12"/>
                       <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Background="#1B1426" CornerRadius="10" Padding="14,11">
-                      <StackPanel><TextBlock x:Name="LblStatCache" FontSize="10.6" Foreground="#A99BB3"/><TextBlock x:Name="StatCache" Text="..." FontSize="14.5" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,3,0,0"/></StackPanel>
+                    <Border Grid.Column="0" Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="16,13">
+                      <StackPanel><TextBlock x:Name="LblStatCache" FontSize="11.2" Foreground="#8F98AD"/><TextBlock x:Name="StatCache" Text="..." FontSize="15.5" FontWeight="Bold" Foreground="#F4F6FA" Margin="0,4,0,0"/></StackPanel>
                     </Border>
-                    <Border Grid.Column="2" Background="#1B1426" CornerRadius="10" Padding="14,11">
-                      <StackPanel><TextBlock x:Name="LblStatSaves" FontSize="10.6" Foreground="#A99BB3"/><TextBlock x:Name="StatSaves" Text="..." FontSize="14.5" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,3,0,0"/></StackPanel>
+                    <Border Grid.Column="2" Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="16,13">
+                      <StackPanel><TextBlock x:Name="LblStatSaves" FontSize="11.2" Foreground="#8F98AD"/><TextBlock x:Name="StatSaves" Text="..." FontSize="15.5" FontWeight="Bold" Foreground="#F4F6FA" Margin="0,4,0,0"/></StackPanel>
                     </Border>
-                    <Border Grid.Column="4" Background="#1B1426" CornerRadius="10" Padding="14,11">
-                      <StackPanel><TextBlock x:Name="LblStatArabic" FontSize="10.6" Foreground="#A99BB3"/><TextBlock x:Name="StatArabic" Text="..." FontSize="14.5" FontWeight="Bold" Foreground="#FFD8BA" Margin="0,3,0,0"/></StackPanel>
+                    <Border Grid.Column="4" Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="16,13">
+                      <StackPanel><TextBlock x:Name="LblStatArabic" FontSize="11.2" Foreground="#8F98AD"/><TextBlock x:Name="StatArabic" Text="..." FontSize="15.5" FontWeight="Bold" Foreground="#F39C52" Margin="0,4,0,0"/></StackPanel>
                     </Border>
-                    <Border Grid.Column="6" Background="#1B1426" CornerRadius="10" Padding="14,11">
-                      <StackPanel><TextBlock x:Name="LblStatMods" FontSize="10.6" Foreground="#A99BB3"/><TextBlock x:Name="StatMods" Text="..." FontSize="14.5" FontWeight="Bold" Foreground="#EE4F84" Margin="0,3,0,0"/></StackPanel>
+                    <Border Grid.Column="6" Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="16,13">
+                      <StackPanel><TextBlock x:Name="LblStatMods" FontSize="11.2" Foreground="#8F98AD"/><TextBlock x:Name="StatMods" Text="..." FontSize="15.5" FontWeight="Bold" Foreground="#E84D7B" Margin="0,4,0,0"/></StackPanel>
                     </Border>
                   </Grid>
 
                   <!-- HARDWARE & RUNTIME SDK STATUS CARD -->
-                  <Border Background="#1B1426" CornerRadius="10" Padding="18,14" Margin="0,0,0,12">
+                  <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,16" Margin="0,0,0,16">
                     <StackPanel>
-                      <TextBlock x:Name="LblSysHwTitle" Text="Hardware &amp; Graphics Runtimes" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,8"/>
-                      <TextBlock x:Name="TxtSysMyPc" FontSize="12" Foreground="#DDD1E3" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                      <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <Border Width="3.5" Height="17" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="LblSysHwTitle" Text="Hardware &amp; Graphics Runtimes" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA"/>
+                      </StackPanel>
+                      <TextBlock x:Name="TxtSysMyPc" FontSize="12.4" Foreground="#C8CFDE" TextWrapping="Wrap" Margin="0,0,0,12"/>
                       <WrapPanel>
-                        <Border Background="#140F1D" CornerRadius="7" Padding="10,6" Margin="0,0,8,6"><TextBlock x:Name="TxtRtFsr" FontSize="11.4" FontWeight="SemiBold" Foreground="#67D49A"/></Border>
-                        <Border Background="#140F1D" CornerRadius="7" Padding="10,6" Margin="0,0,8,6"><TextBlock x:Name="TxtRtDlss" FontSize="11.4" FontWeight="SemiBold" Foreground="#DDD1E3"/></Border>
-                        <Border Background="#140F1D" CornerRadius="7" Padding="10,6" Margin="0,0,8,6"><TextBlock x:Name="TxtRtXess" FontSize="11.4" FontWeight="SemiBold" Foreground="#DDD1E3"/></Border>
-                        <Border Background="#140F1D" CornerRadius="7" Padding="10,6" Margin="0,0,8,6"><TextBlock x:Name="TxtRtArabic" FontSize="11.4" FontWeight="SemiBold" Foreground="#FFD8BA"/></Border>
+                        <Border Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,0,8,8"><TextBlock x:Name="TxtRtFsr" FontSize="11.8" FontWeight="SemiBold" Foreground="#34D399"/></Border>
+                        <Border Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,0,8,8"><TextBlock x:Name="TxtRtDlss" FontSize="11.8" FontWeight="SemiBold" Foreground="#D6DCE8"/></Border>
+                        <Border Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,0,8,8"><TextBlock x:Name="TxtRtXess" FontSize="11.8" FontWeight="SemiBold" Foreground="#D6DCE8"/></Border>
+                        <Border Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,0,8,8"><TextBlock x:Name="TxtRtArabic" FontSize="11.8" FontWeight="SemiBold" Foreground="#F39C52"/></Border>
                       </WrapPanel>
                     </StackPanel>
                   </Border>
 
                   <!-- SHORTCUTS, FOLDERS & MAINTENANCE CARD -->
-                  <Border Background="#1B1426" CornerRadius="10" Padding="18,14">
+                  <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,16">
                     <StackPanel>
-                      <TextBlock x:Name="LblSysToolsTitle" Text="Shortcuts, Logs &amp; Maintenance" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,10"/>
-                      <WrapPanel Margin="0,0,0,10">
+                      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <Border Width="3.5" Height="17" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="LblSysToolsTitle" Text="Shortcuts, Logs &amp; Maintenance" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA"/>
+                      </StackPanel>
+                      <WrapPanel Margin="0,0,0,12">
                         <Button x:Name="BtnShortcutLauncher" Content="" Style="{StaticResource AccentBtn}" Margin="0,0,8,8"/>
                         <Button x:Name="BtnShortcutDirect"   Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
                         <Button x:Name="BtnOpenSaves"        Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
@@ -2346,14 +2567,14 @@ try {
                         <Button x:Name="BtnCleanLogs"        Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
                         <Button x:Name="BtnResetCache"       Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
                       </WrapPanel>
-                      <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12,0,0">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                          <TextBlock x:Name="LblAutoHygiene" Grid.Column="0" FontSize="12.2" Foreground="#DDD1E3" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="LblAutoHygiene" Grid.Column="0" FontSize="12.6" Foreground="#D6DCE8" VerticalAlignment="Center"/>
                           <CheckBox x:Name="ChkAutoHygiene" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
                         </Grid>
                       </Border>
-                      <TextBlock x:Name="TxtSysStatus" FontSize="11.6" FontWeight="SemiBold" Foreground="#FFD8BA" Margin="0,8,0,0" Text=""/>
+                      <TextBlock x:Name="TxtSysStatus" FontSize="12" FontWeight="SemiBold" Foreground="#F39C52" Margin="0,10,0,0" Text=""/>
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -2362,32 +2583,32 @@ try {
           </Border>
         </Grid>
 
-        <!-- ROW 2: PINNED 72PX BOTTOM ACTION FOOTER (PLAY ALWAYS AT END — EXACT VODKA RULE!) -->
-        <Border Grid.Row="2" Background="#0B0811" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0" Padding="20,0">
+        <!-- ROW 2: PINNED 76PX ACTION FOOTER (PLAY GAME ALWAYS AT END) -->
+        <Border Grid.Row="2" Background="#0D0E13" BorderBrush="#222633" BorderThickness="0,1,0,0" Padding="22,0">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
-              <Ellipse x:Name="DotReady" Width="9" Height="9" Fill="#FFB168" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+              <Ellipse x:Name="DotReady" Width="9" Height="9" Fill="#34D399" VerticalAlignment="Center" Margin="0,0,11,0"/>
               <StackPanel VerticalAlignment="Center">
-                <TextBlock x:Name="TxtReady" Text="" FontSize="12.6" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
-                <TextBlock x:Name="TxtFooterSummary" Text="" FontSize="11.2" Foreground="#A99BB3" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="TxtReady" Text="" FontSize="13" FontWeight="Bold" Foreground="#F4F6FA" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="TxtFooterSummary" Text="" FontSize="11.5" Foreground="#8F98AD" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-              <Button x:Name="BtnKeys" Content="Hotkeys" Style="{StaticResource VodkaBtn}" Height="42" Padding="14,0" Margin="0,0,10,0"/>
-              <Button x:Name="BtnPlay" Width="204" Height="46" Cursor="Hand">
+              <Button x:Name="BtnKeys" Content="Hotkeys" Style="{StaticResource VodkaBtn}" Height="44" Padding="16,0" Margin="0,0,10,0"/>
+              <Button x:Name="BtnPlay" Width="216" Height="48" Cursor="Hand">
                 <Button.Template>
                   <ControlTemplate TargetType="Button">
-                    <Border x:Name="pb" CornerRadius="8" Background="{StaticResource ViceSunset}">
+                    <Border x:Name="pb" CornerRadius="10" Background="{StaticResource ViceSunset}">
                       <Border.Effect>
-                        <DropShadowEffect Color="#EE4F84" BlurRadius="20" ShadowDepth="0" Opacity="0.38"/>
+                        <DropShadowEffect Color="#E84D7B" BlurRadius="22" ShadowDepth="0" Opacity="0.34"/>
                       </Border.Effect>
-                      <TextBlock x:Name="TxtPlayBtn" Text="▶   PLAY GAME" FontFamily="Segoe UI Variable Display, Segoe UI" Foreground="#140A12" FontSize="15.5" FontWeight="Black" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="TxtPlayBtn" Text="▶   PLAY GAME" FontFamily="Segoe UI Variable Display, Segoe UI" Foreground="#140B10" FontSize="15.8" FontWeight="Black" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pb" Property="Opacity" Value="0.93"/></Trigger>
@@ -2409,53 +2630,89 @@ try {
     $win = [Windows.Markup.XamlReader]::Load($reader)
     function Ctrl($name) { $win.FindName($name) }
 
+    # Auto-clamp window size gracefully on smaller displays (1366x768 / 125%-150% DPI)
+    try {
+        $wa = [System.Windows.SystemParameters]::WorkArea
+        if ($wa.Width -gt 800 -and $win.Width -gt ($wa.Width - 32)) { $win.Width = [math]::Max(1040, $wa.Width - 32) }
+        if ($wa.Height -gt 600 -and $win.Height -gt ($wa.Height - 32)) { $win.Height = [math]::Max(660, $wa.Height - 32) }
+    } catch {}
+
+    # === GLOBAL ZERO-CRASH DISPATCHER GUARD ===
+    $win.Dispatcher.Add_UnhandledException({
+        param($sender, $ev)
+        Write-UiErrorLog 'DispatcherUnhandled' $ev.Exception
+        $ev.Handled = $true
+        try {
+            $isArNow = ($s -and $s.UiLanguage -eq 'العربية')
+            $m = if ($isArNow) { "حدث خطأ بسيط وتمت معالجته بأمان:`n$($ev.Exception.Message)" } else { "A UI error was caught safely:`n$($ev.Exception.Message)" }
+            if (-not $SmokeTest -and -not $CaptureOut) { Show-Msg $m 'OK' 'Warning' $isArNow | Out-Null }
+        } catch {}
+    })
+
     function Update-RoundedClips {
-        $hostG = Ctrl 'RootClipHost'
-        if ($hostG) {
-            $w = if ($hostG.ActualWidth -gt 0) { $hostG.ActualWidth } else { $win.Width - 2 }
-            $h = if ($hostG.ActualHeight -gt 0) { $hostG.ActualHeight } else { $win.Height - 2 }
-            $rg = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, $w, $h), 11.2, 11.2)
-            $rg.Freeze(); $hostG.Clip = $rg
-        }
-        $icoG = Ctrl 'TopIconClip'
-        if ($icoG) {
-            $ig = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, 26, 26), 6, 6)
-            $ig.Freeze(); $icoG.Clip = $ig
-        }
-        $heroG = Ctrl 'HeroClipHost'
-        if ($heroG -and $heroG.ActualWidth -gt 10) {
-            $hg = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, $heroG.ActualWidth, $heroG.ActualHeight), 10, 10)
-            $hg.Freeze(); $heroG.Clip = $hg
-        }
+        try {
+            $isMax = ($win.WindowState -eq [System.Windows.WindowState]::Maximized)
+            $rad = if ($isMax) { 0.0 } else { 12.2 }
+            $rs = Ctrl 'RootShell'
+            if ($rs) { $rs.CornerRadius = [System.Windows.CornerRadius]::new($(if ($isMax) { 0 } else { 13 })) }
+            $hostG = Ctrl 'RootClipHost'
+            if ($hostG) {
+                $w = if ($hostG.ActualWidth -gt 0) { $hostG.ActualWidth } else { $win.Width - 2 }
+                $h = if ($hostG.ActualHeight -gt 0) { $hostG.ActualHeight } else { $win.Height - 2 }
+                $rg = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, $w, $h), $rad, $rad)
+                $rg.Freeze(); $hostG.Clip = $rg
+            }
+            $icoG = Ctrl 'TopIconClip'
+            if ($icoG) {
+                $ig = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, 38, 38), 9, 9)
+                $ig.Freeze(); $icoG.Clip = $ig
+            }
+            $heroG = Ctrl 'HeroClipHost'
+            if ($heroG -and $heroG.ActualWidth -gt 10) {
+                $hg = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, $heroG.ActualWidth, $heroG.ActualHeight), 13, 13)
+                $hg.Freeze(); $heroG.Clip = $hg
+            }
+        } catch {}
     }
-    $win.Add_Loaded({ Update-RoundedClips })
-    (Ctrl 'RootClipHost').Add_SizeChanged({ Update-RoundedClips })
+    $win.Add_Loaded({ Update-RoundedClips; Update-VramFitUI })
+    $win.Add_StateChanged({
+        Update-RoundedClips
+        $bMax = Ctrl 'BtnMax'
+        if ($bMax) { $bMax.Content = if ($win.WindowState -eq 'Maximized') { '❐' } else { '▢' } }
+    })
+    (Ctrl 'RootClipHost').Add_SizeChanged({ Update-RoundedClips; Update-VramFitUI })
     (Ctrl 'HeroClipHost').Add_SizeChanged({ Update-RoundedClips })
 
+    # === RAZOR-SHARP 256x256 EMBLEM + OFFICIAL LOGO ===
     if (Test-Path -LiteralPath $IconPath) {
-        try { $icoBmp = Load-BitmapFast $IconPath 0; if ($icoBmp) { $win.Icon = $icoBmp; (Ctrl 'ImgTopIcon').Source = $icoBmp } } catch {}
+        try {
+            $icoBest = Load-BestIconFrame $IconPath
+            if ($icoBest) { $win.Icon = $icoBest; (Ctrl 'ImgTopIcon').Source = $icoBest }
+        } catch {}
     }
     if (Test-Path -LiteralPath $LogoPath) {
-        $logoBmp = Load-BitmapFast $LogoPath 360
-        if ($logoBmp) { (Ctrl 'ImgHeroLogo').Source = $logoBmp }
+        try {
+            $logoBmp = Load-BitmapFast $LogoPath 420
+            if ($logoBmp) { (Ctrl 'ImgHeroLogo').Source = $logoBmp }
+        } catch {}
     }
 
     $bc            = New-Object System.Windows.Media.BrushConverter
     $brSunset      = $win.FindResource('ViceSunset')
-    $brRailActive  = $bc.ConvertFromString('#1C1528')
-    $brSegActive   = $bc.ConvertFromString('#2A1F3C')
-    $brWhite       = $bc.ConvertFromString('#FFFFFF')
-    $brDarkInk     = $bc.ConvertFromString('#140A12')
-    $brMuted       = $bc.ConvertFromString('#A99BB3')
-    $brSub         = $bc.ConvertFromString('#DDD1E3')
-    $brGreen       = $bc.ConvertFromString('#67D49A')
-    $brGold        = $bc.ConvertFromString('#FFB168')
-    $brRose        = $bc.ConvertFromString('#EE4F84')
-    $brRed         = $bc.ConvertFromString('#FF5C6C')
+    $brRailActive  = $bc.ConvertFromString('#1A1D28')
+    $brSegActive   = $bc.ConvertFromString('#272C3D')
+    $brWhite       = $bc.ConvertFromString('#F4F6FA')
+    $brDarkInk     = $bc.ConvertFromString('#140B10')
+    $brMuted       = $bc.ConvertFromString('#8F98AD')
+    $brSub         = $bc.ConvertFromString('#C8CFDE')
+    $brGreen       = $bc.ConvertFromString('#34D399')
+    $brGold        = $bc.ConvertFromString('#F39C52')
+    $brRose        = $bc.ConvertFromString('#E84D7B')
+    $brRed         = $bc.ConvertFromString('#F05252')
     $brTrans       = [System.Windows.Media.Brushes]::Transparent
 
     $script:ActiveTab        = 'Play'
-    $script:ActiveSetSub     = 'Display'
+    $script:ActiveSetFilter  = 'All'
     $script:CatalogMods      = $null
     $script:CatalogCount     = if (Test-Path -LiteralPath $ModsCatPath) { [regex]::Matches(([IO.File]::ReadAllText($ModsCatPath)), '"id"\s*:').Count } else { 0 }
     $script:FilteredCatalog  = @()
@@ -2463,13 +2720,16 @@ try {
     $script:ModsLoaded       = $false
     $script:Suppress         = $false
     $script:CacheScanStarted = $false
+    $script:CacheScanPs      = $null
+    $script:CacheScanAsync   = $null
+    $script:CachePollTimer   = $null
 
-    # === COMPACT HERO AUTO-CAROUSEL ===
+    # === PROMINENT HERO AUTO-CAROUSEL ===
     $script:HeroSceneIdx  = [int]$s.HeroScene
     $script:FrontIsA      = $true
     $script:AutoCycleOn   = ($s.AutoCycle -ne 'Off')
     $script:AutoTickCount = 0
-    $script:AutoDurationT = 60
+    $script:AutoDurationT = 65
     $script:SceneButtons  = @()
     $imgA = Ctrl 'ImgSlideA'; $imgB = Ctrl 'ImgSlideB'; $progBar = Ctrl 'AutoProgressBar'
 
@@ -2482,7 +2742,7 @@ try {
             $b = New-Object System.Windows.Controls.Button
             $b.Content = if ($isAr) { $sc.PillAr } else { $sc.PillEn }
             $b.Tag = $i; $b.Style = $win.FindResource('SlidePillBtn')
-            $b.Margin = [System.Windows.Thickness]::new(1.5, 0, 1.5, 0); $b.Height = 22
+            $b.Margin = [System.Windows.Thickness]::new(2, 0, 2, 0); $b.Height = 26
             $b.Add_Click({ param($sender, $ev); Switch-HeroSlide ([int]$sender.Tag) $true })
             [void]$hostP.Children.Add($b); $btns.Add($b)
         }
@@ -2494,7 +2754,7 @@ try {
         for ($i = 0; $i -lt $script:SceneButtons.Count; $i++) {
             $b = $script:SceneButtons[$i]
             if ($i -eq $script:HeroSceneIdx) { $b.Background = $brSunset; $b.Foreground = $brDarkInk; $b.FontWeight = 'Black' }
-            else { $b.Background = $bc.ConvertFromString('#990E0A16'); $b.Foreground = $brSub; $b.FontWeight = 'SemiBold' }
+            else { $b.Background = $bc.ConvertFromString('#9911131B'); $b.Foreground = $brSub; $b.FontWeight = 'SemiBold' }
         }
     }
 
@@ -2503,15 +2763,15 @@ try {
         $nextIdx = (($nextIdx % $HeroScenes.Count) + $HeroScenes.Count) % $HeroScenes.Count
         $script:HeroSceneIdx = $nextIdx; $s.HeroScene = [string]$nextIdx; $script:AutoTickCount = 0
         $sc = $HeroScenes[$nextIdx]
-        $bmp = Load-BitmapFast (Join-Path $Assets $sc.File) 960
+        $bmp = Load-BitmapFast (Join-Path $Assets $sc.File) 1400
         $inImg  = if ($script:FrontIsA) { $imgB } else { $imgA }
         $outImg = if ($script:FrontIsA) { $imgA } else { $imgB }
         $script:FrontIsA = -not $script:FrontIsA
         if ($bmp) { $inImg.Source = $bmp }
         $inImg.VerticalAlignment = if ($sc.AlignY -eq 'Center') { [System.Windows.VerticalAlignment]::Center } else { [System.Windows.VerticalAlignment]::Top }
         if ($animate -and -not $SmokeTest -and -not $CaptureOut) {
-            $fadeIn  = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(420)))
-            $fadeOut = New-Object System.Windows.Media.Animation.DoubleAnimation(1.0, 0.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(420)))
+            $fadeIn  = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(460)))
+            $fadeOut = New-Object System.Windows.Media.Animation.DoubleAnimation(1.0, 0.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(460)))
             $inImg.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeIn)
             $outImg.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeOut)
         } else {
@@ -2530,7 +2790,7 @@ try {
         if (-not $script:AutoCycleOn -or $script:ActiveTab -ne 'Play') { return }
         $script:AutoTickCount++
         $parent = $progBar.Parent
-        $maxW = if ($parent -and $parent.ActualWidth -gt 10) { $parent.ActualWidth } else { 220.0 }
+        $maxW = if ($parent -and $parent.ActualWidth -gt 10) { $parent.ActualWidth } else { 280.0 }
         $progBar.Width = [math]::Min($maxW, $maxW * ($script:AutoTickCount / [double]$script:AutoDurationT))
         if ($script:AutoTickCount -ge $script:AutoDurationT) { Switch-HeroSlide ($script:HeroSceneIdx + 1) $true }
     })
@@ -2569,7 +2829,6 @@ try {
                 $cb = Ctrl "Cb$k"
                 if ($cb) { Populate-Combo $cb $LocalizedChoiceSpecs[$k] ([string]$s[$k]) $isAr }
             }
-            # Sync quick play-page mirrors
             Populate-Combo (Ctrl 'CbQuickRes') $LocalizedChoiceSpecs['Resolution']     ([string]$s.Resolution)     $isAr
             Populate-Combo (Ctrl 'CbQuickUp')  $LocalizedChoiceSpecs['Upscaler']       ([string]$s.Upscaler)       $isAr
             Populate-Combo (Ctrl 'CbQuickUpQ') $LocalizedChoiceSpecs['UpscaleQuality'] ([string]$s.UpscaleQuality) $isAr
@@ -2583,45 +2842,91 @@ try {
         } finally { $script:Suppress = $prev }
     }
 
+    # === 100% CRASH-SAFE ASYNC CACHE SIZE SCANNER (ISOLATED POWERSHELL RUNSPACE + UI TIMER) ===
+    function Stop-AsyncCacheSizeScan {
+        try { if ($script:CachePollTimer) { $script:CachePollTimer.Stop(); $script:CachePollTimer = $null } } catch {}
+        try { if ($script:CacheScanPs) { $script:CacheScanPs.Dispose(); $script:CacheScanPs = $null } } catch {}
+        $script:CacheScanAsync = $null
+    }
+
     function Start-AsyncCacheSizeScan {
         if ($script:CacheScanStarted -or $null -ne $script:CachedCacheMB -or $SmokeTest -or $CaptureOut) { return }
         if (-not (Test-Path -LiteralPath $CacheDir)) { $script:CachedCacheMB = 0.0; return }
         $script:CacheScanStarted = $true
-        $disp = $win.Dispatcher; $dirCopy = $CacheDir
-        [void][System.Threading.ThreadPool]::QueueUserWorkItem({
-            try {
+        try {
+            $psBg = [System.Management.Automation.PowerShell]::Create()
+            [void]$psBg.AddScript({
+                param([string]$dir)
                 $sum = [int64]0
-                $di = New-Object System.IO.DirectoryInfo($dirCopy)
-                foreach ($f in $di.EnumerateFiles('*', [System.IO.SearchOption]::AllDirectories)) { $sum += $f.Length }
-                $mb = [math]::Round($sum / 1MB, 1)
-                [void]$disp.BeginInvoke([Action]{
-                    $script:CachedCacheMB = $mb
+                try {
+                    $di = New-Object System.IO.DirectoryInfo($dir)
+                    foreach ($f in $di.EnumerateFiles('*', [System.IO.SearchOption]::AllDirectories)) { $sum += $f.Length }
+                } catch {}
+                [math]::Round($sum / 1MB, 1)
+            }).AddArgument($CacheDir)
+            $script:CacheScanPs    = $psBg
+            $script:CacheScanAsync = $psBg.BeginInvoke()
+
+            $script:CachePollTimer = New-Object System.Windows.Threading.DispatcherTimer
+            $script:CachePollTimer.Interval = [TimeSpan]::FromMilliseconds(140)
+            $script:CachePollTimer.Add_Tick({
+                if ($null -eq $script:CacheScanAsync -or -not $script:CacheScanAsync.IsCompleted) { return }
+                $mb = 0.0
+                try {
+                    $res = $script:CacheScanPs.EndInvoke($script:CacheScanAsync)
+                    if ($res -and $res.Count -gt 0) { $mb = [double]$res[0] }
+                } catch {} finally { Stop-AsyncCacheSizeScan }
+                $script:CachedCacheMB = $mb
+                try {
                     $isArNow = ($s.UiLanguage -eq 'العربية')
                     (Ctrl 'StatCache').Text = if ($mb -gt 0) { if ($isArNow) { "$mb ميجابايت" } else { "$mb MB" } } else { if ($isArNow) { 'فارغ' } else { 'Empty (0 MB)' } }
-                })
-            } catch {}
-        })
+                } catch {}
+            })
+            $script:CachePollTimer.Start()
+        } catch {
+            Write-UiErrorLog 'Start-AsyncCacheSizeScan' $_.Exception
+            Stop-AsyncCacheSizeScan
+        }
     }
 
-    function Switch-SettingsSub([string]$sub) {
-        $script:ActiveSetSub = $sub
-        foreach ($pair in @(@('Display','SubSetDisplay','BtnSetDisplay'),@('Upscale','SubSetUpscale','BtnSetUpscale'),@('Quality','SubSetQuality','BtnSetQuality'),@('Controls','SubSetControls','BtnSetControls'),@('Engine','SubSetEngine','BtnSetEngine'))) {
-            $on = ($sub -eq $pair[0])
-            (Ctrl $pair[1]).Visibility = if ($on) { 'Visible' } else { 'Collapsed' }
-            $b = Ctrl $pair[2]
+    function Switch-SettingsFilter([string]$filter) {
+        $script:ActiveSetFilter = $filter
+        $groups = @(
+            @('Display',  'GrpDisplay',  'BtnSetDisplay'),
+            @('Upscale',  'GrpUpscale',  'BtnSetUpscale'),
+            @('Quality',  'GrpQuality',  'BtnSetQuality'),
+            @('Controls', 'GrpControls', 'BtnSetControls'),
+            @('Engine',   'GrpEngine',   'BtnSetEngine')
+        )
+        $allOn = ($filter -eq 'All')
+        $bAll = Ctrl 'BtnSetAll'
+        $bAll.Background = if ($allOn) { $brSegActive } else { $brTrans }
+        $bAll.Foreground = if ($allOn) { $brWhite } else { $brMuted }
+        foreach ($g in $groups) {
+            $on = ($filter -eq $g[0])
+            (Ctrl $g[1]).Visibility = if ($allOn -or $on) { 'Visible' } else { 'Collapsed' }
+            $b = Ctrl $g[2]
             $b.Background = if ($on) { $brSegActive } else { $brTrans }
             $b.Foreground = if ($on) { $brWhite } else { $brMuted }
         }
+        $sv = Ctrl 'SettingsScroll'
+        if ($sv) { $sv.ScrollToTop() }
     }
 
     function Switch-Tab([string]$tab) {
         $script:ActiveTab = $tab
-        foreach ($pair in @(@('Play','ViewPlay','BtnNavPlay'),@('Settings','ViewSettings','BtnNavSettings'),@('Mods','ViewMods','BtnNavMods'),@('System','ViewSystem','BtnNavSystem'))) {
-            $on = ($tab -eq $pair[0])
-            (Ctrl $pair[1]).Visibility = if ($on) { 'Visible' } else { 'Collapsed' }
-            $b = Ctrl $pair[2]
+        foreach ($row in @(
+            @('Play',     'ViewPlay',     'BtnNavPlay',     'IndNavPlay'),
+            @('Settings', 'ViewSettings', 'BtnNavSettings', 'IndNavSettings'),
+            @('Mods',     'ViewMods',     'BtnNavMods',     'IndNavMods'),
+            @('System',   'ViewSystem',   'BtnNavSystem',   'IndNavSystem')
+        )) {
+            $on = ($tab -eq $row[0])
+            (Ctrl $row[1]).Visibility = if ($on) { 'Visible' } else { 'Collapsed' }
+            $b = Ctrl $row[2]
             $b.Background = if ($on) { $brRailActive } else { $brTrans }
             $b.Foreground = if ($on) { $brWhite } else { $brMuted }
+            (Ctrl $row[3]).Visibility = if ($on) { 'Visible' } else { 'Hidden' }
         }
         if ($tab -eq 'Play') {
             if ($script:AutoCycleOn -and -not $SmokeTest -and -not $CaptureOut) { $script:SlideTimer.Start() }
@@ -2645,14 +2950,14 @@ try {
         if ($isAr) {
             switch ($script:ActiveTab) {
                 'Play'     { (Ctrl 'TxtPageTitle').Text = if ($warm) { 'جاهز للعب' } else { 'تشغيل اللعبة' }; (Ctrl 'TxtPageSub').Text = "بطاقة الرسوميات ($($hw.VramGB) جيجابايت) · الذاكرة العشوائية $($hw.RamGB) جيجابايت · جاهزية $($hw.Score)%" }
-                'Settings' { (Ctrl 'TxtPageTitle').Text = 'الإعدادات'; (Ctrl 'TxtPageSub').Text = 'جميع الخيارات منظّمة ومشروحة بوضوح — تُطبّق تلقائياً عند التشغيل القادم.' }
+                'Settings' { (Ctrl 'TxtPageTitle').Text = 'الإعدادات المصنّفة'; (Ctrl 'TxtPageSub').Text = 'كل مجموعة تحمل اسم صنفها بوضوح مع شرح مبسّط — تُطبّق تلقائياً عند التشغيل القادم.' }
                 'Mods'     { (Ctrl 'TxtPageTitle').Text = 'المودات والإضافات'; (Ctrl 'TxtPageSub').Text = 'ثبّت أي مود بضغطة واحدة، أو اضغط الزر الثاني عشر العلوي داخل اللعبة لإدارتها فورياً.' }
                 'System'   { (Ctrl 'TxtPageTitle').Text = 'النظام والصيانة'; (Ctrl 'TxtPageSub').Text = 'فحص العتاد والمكتبات الرسومية والاختصارات وحالة ذاكرة التخزين المؤقت.' }
             }
         } else {
             switch ($script:ActiveTab) {
                 'Play'     { (Ctrl 'TxtPageTitle').Text = if ($warm) { 'Ready to play' } else { 'Play' }; (Ctrl 'TxtPageSub').Text = "$($hw.ShortGpu) · $($hw.VramGB) GB video memory · $($hw.RamGB) GB RAM" }
-                'Settings' { (Ctrl 'TxtPageTitle').Text = 'Settings'; (Ctrl 'TxtPageSub').Text = 'Organized, plain-English controls — changes apply on next launch (press F10 in game for live edits).' }
+                'Settings' { (Ctrl 'TxtPageTitle').Text = 'Settings'; (Ctrl 'TxtPageSub').Text = 'Every option is grouped under its category heading — changes apply on next launch (F10 in game for live edits).' }
                 'Mods'     { (Ctrl 'TxtPageTitle').Text = 'Mods'; (Ctrl 'TxtPageSub').Text = '1-click community catalog & local mod manager — press F12 in game to toggle mods live.' }
                 'System'   { (Ctrl 'TxtPageTitle').Text = 'System'; (Ctrl 'TxtPageSub').Text = 'Hardware diagnostics, upscaler SDK status, desktop shortcuts, logs, and shader cache.' }
             }
@@ -2663,7 +2968,7 @@ try {
         $isAr = ($s.UiLanguage -eq 'العربية')
         $fit = Measure-VramFit $hw $s
         $trackW = (Ctrl 'VramTrackGrid').ActualWidth
-        if ($trackW -lt 100) { $trackW = 730.0 }
+        if ($trackW -lt 100) { $trackW = 820.0 }
         $scale = [math]::Max($fit.EstGB, $fit.TotalGB)
         if ($scale -le 0) { $scale = 12.0 }
 
@@ -2676,7 +2981,7 @@ try {
         $totFillW = [math]::Min($trackW, $bwBase + $bwRes + $bwExtra)
         $barStack = Ctrl 'VramBarStack'
         if ($barStack) {
-            $vg = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, [math]::Max(8, $totFillW), 8), 4, 4)
+            $vg = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, [math]::Max(9, $totFillW), 9), 4.5, 4.5)
             $vg.Freeze(); $barStack.Clip = $vg
         }
         $tickX = [math]::Min($trackW - 4, [math]::Round($trackW * ($fit.BudgetGB / $scale)))
@@ -2711,14 +3016,14 @@ try {
     function Apply-UiStrings {
         $isAr = ($s.UiLanguage -eq 'العربية')
         (Ctrl 'MainGrid').FlowDirection = if ($isAr) { [System.Windows.FlowDirection]::RightToLeft } else { [System.Windows.FlowDirection]::LeftToRight }
-        # Mirror inset page top-start corner cleanly for RTL vs LTR
         $cp = Ctrl 'ContentPageBorder'
-        $cp.CornerRadius    = if ($isAr) { [System.Windows.CornerRadius]::new(0, 12, 0, 0) } else { [System.Windows.CornerRadius]::new(12, 0, 0, 0) }
+        $cp.CornerRadius    = if ($isAr) { [System.Windows.CornerRadius]::new(0, 14, 0, 0) } else { [System.Windows.CornerRadius]::new(14, 0, 0, 0) }
         $cp.BorderThickness = if ($isAr) { [System.Windows.Thickness]::new(0, 1, 1, 0) } else { [System.Windows.Thickness]::new(1, 1, 0, 0) }
 
         $catCnt = if ($null -ne $script:CatalogMods) { $script:CatalogMods.Count } else { $script:CatalogCount }
         (Ctrl 'TxtNavModsPill').Text = "$catCnt"
-        (Ctrl 'TxtVersionPill').Text = if ($isAr) { 'الإصدار 1.3.0' } else { $Version }
+        $verNum = ($Version -replace '^v','')
+        (Ctrl 'TxtVersionPill').Text = if ($isAr) { "الإصدار $verNum" } else { $Version }
         $sc = $HeroScenes[$script:HeroSceneIdx]
 
         if ($isAr) {
@@ -2735,7 +3040,7 @@ try {
             (Ctrl 'TxtHeroTitle').Text         = $sc.TitleAr
             (Ctrl 'LblGameFolder').Text        = 'مجلد اللعبة'
             (Ctrl 'BtnBrowse').Content         = 'اختر المجلد...'
-            (Ctrl 'LblQuickCardTitle').Text    = 'الإعدادات السريعة'
+            (Ctrl 'LblQuickCardTitle').Text    = 'الإعدادات السريعة وفحص الذاكرة'
             (Ctrl 'BtnAllSettings').Content    = 'جميع الإعدادات ←'
             (Ctrl 'LblQuickPreset').Text       = 'النمط السريع'
             (Ctrl 'LblQuickConsole').Text      = 'ملف الكونسول'
@@ -2754,13 +3059,25 @@ try {
             (Ctrl 'ChkSkipIntro').Content      = 'تخطي المقدمة'
             (Ctrl 'BtnKeys').Content           = 'اختصارات اللعب'
 
-            # Settings Sub-Tabs
+            # Settings Filter Pills
+            (Ctrl 'BtnSetAll').Content         = 'الكل'
             (Ctrl 'BtnSetDisplay').Content     = 'العرض'
             (Ctrl 'BtnSetUpscale').Content     = 'رفع الدقة والإطارات'
             (Ctrl 'BtnSetQuality').Content     = 'الجودة والعالم'
-            (Ctrl 'BtnSetControls').Content    = 'التحكم والتعريب'
+            (Ctrl 'BtnSetControls').Content    = 'التعريب والتحكم'
             (Ctrl 'BtnSetEngine').Content      = 'المحرك والمتقدم'
             (Ctrl 'BtnResetOptimal').Content   = 'إعادة المثالي'
+
+            # 9 Category Section Headers (Arabic — ZERO A-Z letters!)
+            (Ctrl 'CatTitleDisplay1').Text = 'الشاشة ودقة العرض';          (Ctrl 'CatSubDisplay1').Text = 'الدقة، نمط النافذة وسقف الإطارات';        (Ctrl 'CatCntDisplay1').Text = '3 خيارات'
+            (Ctrl 'CatTitleDisplay2').Text = 'التزامن والسلاسة والعداد';    (Ctrl 'CatSubDisplay2').Text = 'توقيت الإطارات ومنع التمزق والشريط';     (Ctrl 'CatCntDisplay2').Text = '5 خيارات'
+            (Ctrl 'CatTitleUpscale1').Text = 'رفع الدقة وتوليد الإطارات';   (Ctrl 'CatSubUpscale1').Text = 'محرك الترقية ومضاعفة السلاسة والحدة';     (Ctrl 'CatCntUpscale1').Text = '5 خيارات'
+            (Ctrl 'CatTitleUpscale2').Text = 'جسور ونماذج الترقية المتقدمة'; (Ctrl 'CatSubUpscale2').Text = 'خيارات إضافية للبطاقات المدعومة';        (Ctrl 'CatCntUpscale2').Text = '4 خيارات'
+            (Ctrl 'CatTitleQuality').Text  = 'جودة الرسوميات والعالم';      (Ctrl 'CatSubQuality').Text  = 'الإضاءة والخامات والمؤثرات والطقس';      (Ctrl 'CatCntQuality').Text  = '7 خيارات'
+            (Ctrl 'CatTitleArabic').Text   = 'التعريب ولغة اللعبة';         (Ctrl 'CatSubArabic').Text   = 'حزمة التعريب المدمجة واختيار الخط';       (Ctrl 'CatCntArabic').Text   = '3 خيارات'
+            (Ctrl 'CatTitleInput').Text    = 'التحكم والإدخال السريع';      (Ctrl 'CatSubInput').Text    = 'يد التحكم والماوس وتخطي المقدمة';         (Ctrl 'CatCntInput').Text    = '4 خيارات'
+            (Ctrl 'CatTitleEngine1').Text  = 'تسريع الرسوميات والأداء';     (Ctrl 'CatSubEngine1').Text  = 'تحسينات المعالجة ومنع التقطيع والخنق';    (Ctrl 'CatCntEngine1').Text  = '4 خيارات'
+            (Ctrl 'CatTitleEngine2').Text  = 'الخيوط والذاكرة والتشغيل';    (Ctrl 'CatSubEngine2').Text  = 'توزيع الأنوية والشيدرات والمتغيرات';      (Ctrl 'CatCntEngine2').Text  = '5 خيارات'
 
             # Settings Labels + Plain 1-Line Arabic Descriptions (ZERO A-Z letters!)
             (Ctrl 'LblRes').Text         = 'دقة العرض';                 (Ctrl 'DescRes').Text         = 'دقة الصورة النهائية على شاشتك. دقة 1080 أخف على بطاقات 8 جيجابايت.'
@@ -2852,7 +3169,7 @@ try {
             (Ctrl 'TxtHeroTitle').Text         = $sc.TitleEn
             (Ctrl 'LblGameFolder').Text        = 'Game Folder'
             (Ctrl 'BtnBrowse').Content         = 'Select Folder...'
-            (Ctrl 'LblQuickCardTitle').Text    = 'Graphics'
+            (Ctrl 'LblQuickCardTitle').Text    = 'Quick Setup & VRAM Fit'
             (Ctrl 'BtnAllSettings').Content    = 'All settings →'
             (Ctrl 'LblQuickPreset').Text       = 'Preset'
             (Ctrl 'LblQuickConsole').Text      = 'Console profile'
@@ -2871,12 +3188,24 @@ try {
             (Ctrl 'ChkSkipIntro').Content      = 'Skip Intro'
             (Ctrl 'BtnKeys').Content           = 'Hotkeys'
 
+            (Ctrl 'BtnSetAll').Content         = 'All'
             (Ctrl 'BtnSetDisplay').Content     = 'Display'
             (Ctrl 'BtnSetUpscale').Content     = 'Upscaling & FG'
             (Ctrl 'BtnSetQuality').Content     = 'Quality & World'
-            (Ctrl 'BtnSetControls').Content    = 'Controls & Arabic'
+            (Ctrl 'BtnSetControls').Content    = 'Arabic & Input'
             (Ctrl 'BtnSetEngine').Content      = 'Engine & Advanced'
             (Ctrl 'BtnResetOptimal').Content   = 'Reset Optimal'
+
+            # 9 Category Section Headers (English)
+            (Ctrl 'CatTitleDisplay1').Text = 'Screen & Output';                (Ctrl 'CatSubDisplay1').Text = 'Resolution, window mode & framerate limit';  (Ctrl 'CatCntDisplay1').Text = '3 options'
+            (Ctrl 'CatTitleDisplay2').Text = 'Sync, Pacing & Overlay';         (Ctrl 'CatSubDisplay2').Text = 'VSync, frame pacing & performance HUD';       (Ctrl 'CatCntDisplay2').Text = '5 options'
+            (Ctrl 'CatTitleUpscale1').Text = 'Upscaling & Frame Generation';   (Ctrl 'CatSubUpscale1').Text = 'FSR / DLSS / XeSS, Frame Gen & sharpening';  (Ctrl 'CatCntUpscale1').Text = '5 options'
+            (Ctrl 'CatTitleUpscale2').Text = 'Advanced Models & Bridges';      (Ctrl 'CatSubUpscale2').Text = 'Optional DLSS 5, sm86 & OptiScaler hooks';   (Ctrl 'CatCntUpscale2').Text = '4 options'
+            (Ctrl 'CatTitleQuality').Text  = 'Graphics & World Quality';       (Ctrl 'CatSubQuality').Text  = 'Console profile, RT, textures & effects';     (Ctrl 'CatCntQuality').Text  = '7 options'
+            (Ctrl 'CatTitleArabic').Text   = 'Arabic Localization & Language'; (Ctrl 'CatSubArabic').Text   = 'Built-in Arabic translation & font atlas';    (Ctrl 'CatCntArabic').Text   = '3 options'
+            (Ctrl 'CatTitleInput').Text    = 'Controls & Fast Input';          (Ctrl 'CatSubInput').Text    = 'Gamepad, prompts, raw mouse & intro skip';    (Ctrl 'CatCntInput').Text    = '4 options'
+            (Ctrl 'CatTitleEngine1').Text  = 'GPU & Engine Optimizations';     (Ctrl 'CatSubEngine1').Text  = 'Parallel helpers, barriers & Win11 EcoQoS';   (Ctrl 'CatCntEngine1').Text  = '4 options'
+            (Ctrl 'CatTitleEngine2').Text  = 'CPU Threads, Cache & Flags';     (Ctrl 'CatSubEngine2').Text  = 'Worker threads, warm manifest & overrides';   (Ctrl 'CatCntEngine2').Text  = '5 options'
 
             (Ctrl 'LblRes').Text         = 'Resolution';                (Ctrl 'DescRes').Text         = 'Final output resolution. 1080p is recommended for 8 GB GPUs.'
             (Ctrl 'LblWin').Text         = 'Window Mode';               (Ctrl 'DescWin').Text         = 'Borderless fullscreen gives fast Alt-Tab and smooth presentation.'
@@ -2973,26 +3302,26 @@ try {
             default       { if ($isAr) { 'أداة مستقلة' } else { 'Standalone' } }
         }
         $pill = New-Object System.Windows.Controls.Border
-        $pill.Background = if ($cm.compat -in 'direct_dll','builtin') { $bc.ConvertFromString('#33EE4F84') } else { $bc.ConvertFromString('#1FFFFFFF') }
+        $pill.Background = if ($cm.compat -in 'direct_dll','builtin') { $bc.ConvertFromString('#2CE84D7B') } else { $bc.ConvertFromString('#1FFFFFFF') }
         $pill.CornerRadius = [System.Windows.CornerRadius]::new(6)
-        $pill.Padding = [System.Windows.Thickness]::new(7, 1.5, 7, 1.5)
+        $pill.Padding = [System.Windows.Thickness]::new(7, 2, 7, 2)
         $pill.Margin = [System.Windows.Thickness]::new(6, 0, 0, 0)
         [System.Windows.Controls.DockPanel]::SetDock($pill, [System.Windows.Controls.Dock]::Right)
         $pt = New-Object System.Windows.Controls.TextBlock
-        $pt.Text = $badgeTxt; $pt.FontSize = 9.6; $pt.FontWeight = 'Bold'
-        $pt.Foreground = if ($cm.compat -in 'direct_dll','builtin') { $bc.ConvertFromString('#FFD8BA') } else { $brMuted }
+        $pt.Text = $badgeTxt; $pt.FontSize = 9.8; $pt.FontWeight = 'Bold'
+        $pt.Foreground = if ($cm.compat -in 'direct_dll','builtin') { $brGold } else { $brMuted }
         $pill.Child = $pt; [void]$top.Children.Add($pill)
 
         $dispName = if ($isAr -and $cm.name_ar) { [string]$cm.name_ar } elseif ($cm.name_en) { [string]$cm.name_en } else { [string]$cm.name }
         $typeTxt  = if ($isAr -and $cm.type_ar) { [string]$cm.type_ar } elseif ($cm.type_en) { [string]$cm.type_en } else { '' }
         $tTitle = New-Object System.Windows.Controls.TextBlock
         $tTitle.Text = if ($typeTxt) { "$dispName  ·  $typeTxt" } else { $dispName }
-        $tTitle.FontSize = 11.6; $tTitle.FontWeight = 'Bold'; $tTitle.Foreground = $brWhite; $tTitle.TextTrimming = 'CharacterEllipsis'
+        $tTitle.FontSize = 12; $tTitle.FontWeight = 'Bold'; $tTitle.Foreground = $brWhite; $tTitle.TextTrimming = 'CharacterEllipsis'
         [void]$top.Children.Add($tTitle); [void]$sp.Children.Add($top)
 
         $shortDesc = if ($isAr -and $cm.desc_ar) { [string]$cm.desc_ar } else { [string]$cm.desc_en }
         $tDesc = New-Object System.Windows.Controls.TextBlock
-        $tDesc.Text = $shortDesc; $tDesc.FontSize = 10.4; $tDesc.Foreground = $brSub
+        $tDesc.Text = $shortDesc; $tDesc.FontSize = 10.8; $tDesc.Foreground = $brMuted
         $tDesc.TextWrapping = 'Wrap'; $tDesc.Margin = [System.Windows.Thickness]::new(0, 3, 0, 0)
         [void]$sp.Children.Add($tDesc)
         return $sp
@@ -3005,15 +3334,15 @@ try {
         foreach ($im in $script:InstalledItems) {
             $sp = New-Object System.Windows.Controls.StackPanel; $sp.Orientation = 'Horizontal'
             $stTxt = if ($im.Kind -eq 'tool') { if ($isAr) { 'أداة' } else { 'Tool' } } elseif ($im.Enabled) { if ($isAr) { 'مفعّل' } else { 'Active' } } else { if ($isAr) { 'معطّل' } else { 'Off' } }
-            $tb1 = New-Object System.Windows.Controls.TextBlock; $tb1.Text = "● $stTxt  "; $tb1.FontSize = 10.6; $tb1.FontWeight = 'Bold'; $tb1.Foreground = if ($im.Enabled) { $brGold } else { $brMuted }
+            $tb1 = New-Object System.Windows.Controls.TextBlock; $tb1.Text = "● $stTxt  "; $tb1.FontSize = 10.8; $tb1.FontWeight = 'Bold'; $tb1.Foreground = if ($im.Enabled) { $brGreen } else { $brMuted }
             $unit = if ($isAr) { 'كيلوبايت' } else { 'KB' }
-            $tb2 = New-Object System.Windows.Controls.TextBlock; $tb2.Text = "$($im.Name) ($($im.SizeKB) $unit)"; $tb2.FontSize = 10.8; $tb2.Foreground = $brWhite
+            $tb2 = New-Object System.Windows.Controls.TextBlock; $tb2.Text = "$($im.Name) ($($im.SizeKB) $unit)"; $tb2.FontSize = 11.2; $tb2.Foreground = $brWhite
             [void]$sp.Children.Add($tb1); [void]$sp.Children.Add($tb2); [void]$lstI.Items.Add($sp)
         }
         if ($script:InstalledItems.Count -eq 0) {
             $emp = New-Object System.Windows.Controls.TextBlock
             $emp.Text = if ($isAr) { 'لا توجد مودات مثبّتة بعد — اختر أي مود واضغط «تثبيت المود».' } else { 'No mods installed yet — pick any mod on the left and click Install.' }
-            $emp.FontSize = 10.8; $emp.Foreground = $brMuted; $emp.TextWrapping = 'Wrap'
+            $emp.FontSize = 11.2; $emp.Foreground = $brMuted; $emp.TextWrapping = 'Wrap'
             [void]$lstI.Items.Add($emp)
         }
         (Ctrl 'TxtInstalledCount').Text = "$($script:InstalledItems.Count)"
@@ -3173,7 +3502,23 @@ try {
         }
         $s.ActivePreset = $id
         Load-Form; Refresh-UI
-        if (-not $SmokeTest -and -not $CaptureOut) { Save-Settings $s }
+        if (-not $SmokeTest -and -not $CaptureOut) { try { Save-Settings $s } catch {} }
+    }
+
+    function Invoke-BrowseGameDir {
+        try {
+            $isAr = ($s.UiLanguage -eq 'العربية')
+            Add-Type -AssemblyName System.Windows.Forms
+            $d = New-Object Windows.Forms.FolderBrowserDialog
+            $d.Description = if ($isAr) { 'اختر مجلد ملفات اللعبة' } else { 'Select your game folder (containing MicrosoftGame.Config)' }
+            if ($s.GameDir -and (Test-Path -LiteralPath $s.GameDir)) { $d.SelectedPath = $s.GameDir }
+            if ($d.ShowDialog() -eq 'OK') {
+                (Ctrl 'TxtGameDir').Text = $d.SelectedPath
+                Read-Form
+                if (-not $SmokeTest -and -not $CaptureOut) { Save-Settings $s }
+                Refresh-UI
+            }
+        } catch { Write-UiErrorLog 'Invoke-BrowseGameDir' $_.Exception }
     }
 
     function Refresh-UI {
@@ -3186,7 +3531,7 @@ try {
         (Ctrl 'CbArabicFont').IsEnabled = ($s.ArabicMod -eq 'On')
         (Ctrl 'TxtFooterSummary').Text  = if ($isAr) { $l.SummaryAr } else { $l.SummaryEn }
 
-        # Highlight Preset segmented control + hint
+        # Preset segmented control highlight
         $presetId = Get-DetectedPreset $s; $s.ActivePreset = $presetId
         foreach ($pair in @(@('1','BtnPreset1'),@('perf','BtnPresetPerf'),@('2','BtnPreset2'),@('custom','BtnPresetCustom'))) {
             $b = Ctrl $pair[1]; $on = ($presetId -eq $pair[0])
@@ -3210,14 +3555,14 @@ try {
             }
         }
 
-        # Highlight Console segmented control
+        # Console segmented control highlight
         foreach ($pair in @(@('Series S','BtnConS'),@('Series X','BtnConX'))) {
             $b = Ctrl $pair[1]; $on = ($s.Console -eq $pair[0])
             $b.Background = if ($on) { $brSegActive } else { $brTrans }
             $b.Foreground = if ($on) { $brWhite } else { $brMuted }
         }
 
-        # Update Live Facts Strip + Footer Readiness
+        # Live Facts Strip + Footer Readiness
         $warm  = Test-CachePresent
         $ready = (Test-Path -LiteralPath $Exe) -and $s.GameDir -and (Set-Title $s.GameDir) -and (Test-Path -LiteralPath (Join-Path $s.GameDir $script:GameExeName))
         (Ctrl 'DotFactGame').Fill     = if ($ready) { $brGreen } else { $brRose }
@@ -3249,13 +3594,67 @@ try {
         if ($script:ModsLoaded) { Refresh-ModsUI }
     }
 
-    # === WIRE EVENTS ===
+    # === MIRROR MAPS (ZERO .GetNewClosure() — SHARED $script:Suppress GUARANTEED!) ===
+    $script:ComboMirrors = @{
+        'CbQuickRes'       = 'CbResolution'
+        'CbResolution'     = 'CbQuickRes'
+        'CbQuickUp'        = 'CbUpscaler'
+        'CbUpscaler'       = 'CbQuickUp'
+        'CbQuickUpQ'       = 'CbUpscaleQuality'
+        'CbUpscaleQuality' = 'CbQuickUpQ'
+        'CbQuickFg'        = 'CbFrameGen'
+        'CbFrameGen'       = 'CbQuickFg'
+        'CbQuickFps'       = 'CbFrameRate'
+        'CbFrameRate'      = 'CbQuickFps'
+    }
+    $script:CheckMirrors = @{
+        'ChkArabicMod'    = 'ChkArabicModSet'
+        'ChkArabicModSet' = 'ChkArabicMod'
+        'ChkOverlay'      = 'ChkOverlaySet'
+        'ChkOverlaySet'   = 'ChkOverlay'
+        'ChkSkipIntro'    = 'ChkSkipIntroSet'
+        'ChkSkipIntroSet' = 'ChkSkipIntro'
+    }
+
+    function Sync-MirroredCombo($sender) {
+        if ($script:Suppress -or $null -eq $sender) { return }
+        $script:TrimUndoState = $null
+        $partnerName = $script:ComboMirrors[[string]$sender.Name]
+        if ($partnerName) {
+            $partner = Ctrl $partnerName
+            if ($partner -and $partner.SelectedIndex -ne $sender.SelectedIndex -and $sender.SelectedIndex -ge 0 -and $sender.SelectedIndex -lt $partner.Items.Count) {
+                $script:Suppress = $true
+                try { $partner.SelectedIndex = $sender.SelectedIndex } finally { $script:Suppress = $false }
+            }
+        }
+        Refresh-UI
+    }
+
+    function Sync-MirroredCheck($sender) {
+        if ($script:Suppress -or $null -eq $sender) { return }
+        $partnerName = $script:CheckMirrors[[string]$sender.Name]
+        if ($partnerName) {
+            $partner = Ctrl $partnerName
+            if ($partner -and $partner.IsChecked -ne $sender.IsChecked) {
+                $script:Suppress = $true
+                try { $partner.IsChecked = $sender.IsChecked } finally { $script:Suppress = $false }
+            }
+        }
+        Refresh-UI
+    }
+
+    # === WIRE EVENTS (100% CRASH-SAFE) ===
     (Ctrl 'DragBar').Add_MouseLeftButtonDown({
         param($sender, $ev)
         if ($ev.OriginalSource -is [System.Windows.Controls.Primitives.ButtonBase]) { return }
+        if ($ev.ClickCount -eq 2) {
+            $win.WindowState = if ($win.WindowState -eq 'Maximized') { 'Normal' } else { 'Maximized' }
+            return
+        }
         try { $win.DragMove() } catch {}
     })
     (Ctrl 'BtnMin').Add_Click({ $win.WindowState = 'Minimized' })
+    (Ctrl 'BtnMax').Add_Click({ $win.WindowState = if ($win.WindowState -eq 'Maximized') { 'Normal' } else { 'Maximized' } })
     (Ctrl 'BtnClose').Add_Click({ $win.Close() })
 
     (Ctrl 'BtnNavPlay').Add_Click({ Switch-Tab 'Play' })
@@ -3265,16 +3664,17 @@ try {
     (Ctrl 'CardRailPc').Add_MouseLeftButtonUp({ Switch-Tab 'System' })
     (Ctrl 'BtnAllSettings').Add_Click({ Switch-Tab 'Settings' })
 
-    (Ctrl 'BtnFactGame').Add_Click({ (Ctrl 'BtnBrowse').RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)) })
+    (Ctrl 'BtnFactGame').Add_Click({ Invoke-BrowseGameDir })
     (Ctrl 'BtnFactRuntimes').Add_Click({ Switch-Tab 'System' })
     (Ctrl 'BtnFactShaders').Add_Click({ Switch-Tab 'System' })
     (Ctrl 'BtnFactArabic').Add_Click({ Switch-Tab 'Mods' })
 
-    (Ctrl 'BtnSetDisplay').Add_Click({ Switch-SettingsSub 'Display' })
-    (Ctrl 'BtnSetUpscale').Add_Click({ Switch-SettingsSub 'Upscale' })
-    (Ctrl 'BtnSetQuality').Add_Click({ Switch-SettingsSub 'Quality' })
-    (Ctrl 'BtnSetControls').Add_Click({ Switch-SettingsSub 'Controls' })
-    (Ctrl 'BtnSetEngine').Add_Click({ Switch-SettingsSub 'Engine' })
+    (Ctrl 'BtnSetAll').Add_Click({ Switch-SettingsFilter 'All' })
+    (Ctrl 'BtnSetDisplay').Add_Click({ Switch-SettingsFilter 'Display' })
+    (Ctrl 'BtnSetUpscale').Add_Click({ Switch-SettingsFilter 'Upscale' })
+    (Ctrl 'BtnSetQuality').Add_Click({ Switch-SettingsFilter 'Quality' })
+    (Ctrl 'BtnSetControls').Add_Click({ Switch-SettingsFilter 'Controls' })
+    (Ctrl 'BtnSetEngine').Add_Click({ Switch-SettingsFilter 'Engine' })
 
     (Ctrl 'BtnPreset1').Add_Click({ Apply-Preset '1' })
     (Ctrl 'BtnPresetPerf').Add_Click({ Apply-Preset 'perf' })
@@ -3285,7 +3685,7 @@ try {
     (Ctrl 'BtnConS').Add_Click({ $s.Console = 'Series S'; Load-Form; Refresh-UI })
     (Ctrl 'BtnConX').Add_Click({ $s.Console = 'Series X'; Load-Form; Refresh-UI })
 
-    # Trim-to-fit / Undo (exact VODKA workflow)
+    # Trim-to-fit / Undo
     (Ctrl 'BtnTrimFit').Add_Click({
         $script:TrimUndoState = [ordered]@{
             Console = $s.Console; Resolution = $s.Resolution; TextureDetail = $s.TextureDetail
@@ -3313,193 +3713,232 @@ try {
         if ($script:ActiveTab -eq 'System') { Refresh-Storage $false }
     })
 
-    # Sync Play-Page quick combos -> Master Settings combos
-    foreach ($mirror in @(@('CbQuickRes','CbResolution'),@('CbQuickUp','CbUpscaler'),@('CbQuickUpQ','CbUpscaleQuality'),@('CbQuickFg','CbFrameGen'),@('CbQuickFps','CbFrameRate'))) {
-        $qName = $mirror[0]; $mName = $mirror[1]
-        (Ctrl $qName).Add_SelectionChanged({
-            if ($script:Suppress) { return }
-            $script:TrimUndoState = $null
-            $script:Suppress = $true
-            try { (Ctrl $mName).SelectedIndex = (Ctrl $qName).SelectedIndex } finally { $script:Suppress = $false }
-            Refresh-UI
-        }.GetNewClosure())
-        (Ctrl $mName).Add_SelectionChanged({
-            if ($script:Suppress) { return }
-            $script:TrimUndoState = $null
-            $script:Suppress = $true
-            try { (Ctrl $qName).SelectedIndex = (Ctrl $mName).SelectedIndex } finally { $script:Suppress = $false }
-            Refresh-UI
-        }.GetNewClosure())
+    foreach ($cn in $script:ComboMirrors.Keys) {
+        $cb = Ctrl $cn
+        if ($cb) { $cb.Add_SelectionChanged({ param($sender, $ev); Sync-MirroredCombo $sender }) }
     }
     foreach ($k in $LocalizedChoiceSpecs.Keys) {
-        if ($k -in 'Resolution','Upscaler','UpscaleQuality','FrameGen','FrameRate') { continue }
-        $cb = Ctrl "Cb$k"
+        $cn = "Cb$k"
+        if ($script:ComboMirrors.ContainsKey($cn)) { continue }
+        $cb = Ctrl $cn
         if ($cb) { $cb.Add_SelectionChanged({ if (-not $script:Suppress) { $script:TrimUndoState = $null; Refresh-UI } }) }
     }
 
-    # Mirror quick checkboxes <-> Settings switches
-    foreach ($chkPair in @(@('ChkArabicMod','ChkArabicModSet'),@('ChkOverlay','ChkOverlaySet'),@('ChkSkipIntro','ChkSkipIntroSet'))) {
-        $a = $chkPair[0]; $b = $chkPair[1]
-        $syncAB = {
-            if ($script:Suppress) { return }
-            $script:Suppress = $true; try { (Ctrl $b).IsChecked = (Ctrl $a).IsChecked } finally { $script:Suppress = $false }
-            Refresh-UI
-        }.GetNewClosure()
-        $syncBA = {
-            if ($script:Suppress) { return }
-            $script:Suppress = $true; try { (Ctrl $a).IsChecked = (Ctrl $b).IsChecked } finally { $script:Suppress = $false }
-            Refresh-UI
-        }.GetNewClosure()
-        (Ctrl $a).Add_Checked($syncAB); (Ctrl $a).Add_Unchecked($syncAB)
-        (Ctrl $b).Add_Checked($syncBA); (Ctrl $b).Add_Unchecked($syncBA)
+    foreach ($kn in $script:CheckMirrors.Keys) {
+        $ck = Ctrl $kn
+        if ($ck) {
+            $ck.Add_Checked({ param($sender, $ev); Sync-MirroredCheck $sender })
+            $ck.Add_Unchecked({ param($sender, $ev); Sync-MirroredCheck $sender })
+        }
     }
-
     foreach ($chk in @('ChkEnableMods','ChkAutoHygiene','ChkVSync','ChkAllowTearing','ChkEvenPacing','ChkHidePipelineBanner','ChkWeatherFix','ChkRawMouseThread','ChkHeapPassHelpers','ChkKeepSrvLayout','ChkGuardMeshIndirect','ChkDisableEcoQos','ChkRebarLockFree','ChkECoreOffload')) {
-        (Ctrl $chk).Add_Checked({ Refresh-UI }); (Ctrl $chk).Add_Unchecked({ Refresh-UI })
+        $ck = Ctrl $chk
+        if ($ck) {
+            $ck.Add_Checked({ if (-not $script:Suppress) { Refresh-UI } })
+            $ck.Add_Unchecked({ if (-not $script:Suppress) { Refresh-UI } })
+        }
     }
-    (Ctrl 'TxtGameDir').Add_TextChanged({ Refresh-UI })
-    (Ctrl 'TxtExtra').Add_TextChanged({ Refresh-UI })
+    (Ctrl 'TxtGameDir').Add_TextChanged({ if (-not $script:Suppress) { Refresh-UI } })
+    (Ctrl 'TxtExtra').Add_TextChanged({ if (-not $script:Suppress) { Refresh-UI } })
 
-    $makeShortcutHandler = {
-        param([bool]$direct)
+    function Invoke-CreateShortcut([bool]$direct) {
         $isAr = ($s.UiLanguage -eq 'العربية')
-        $r = New-DesktopShortcut -DirectLaunch:$direct -isAr:$isAr
-        if ($r.Ok) {
-            $msg = if ($isAr) { 'تم إنشاء الاختصار على سطح المكتب بنجاح.' } else { "Created '$($r.Name)' on your Desktop." }
-            (Ctrl 'TxtSysStatus').Text = $msg
-            Show-Msg $msg 'OK' 'Information' $isAr | Out-Null
-        } else { Show-Msg $r.Msg 'OK' 'Error' $isAr | Out-Null }
+        try {
+            $r = New-DesktopShortcut -DirectLaunch:$direct -isAr:$isAr
+            if ($r.Ok) {
+                $msg = if ($isAr) { 'تم إنشاء الاختصار على سطح المكتب بنجاح.' } else { "Created '$($r.Name)' on your Desktop." }
+                (Ctrl 'TxtSysStatus').Text = $msg
+                Show-Msg $msg 'OK' 'Information' $isAr | Out-Null
+            } else { Show-Msg $r.Msg 'OK' 'Error' $isAr | Out-Null }
+        } catch {
+            Write-UiErrorLog 'Invoke-CreateShortcut' $_.Exception
+            Show-Msg $_.Exception.Message 'OK' 'Error' $isAr | Out-Null
+        }
     }
-    (Ctrl 'BtnRailShortcut').Add_Click({ & $makeShortcutHandler $false })
-    (Ctrl 'BtnShortcutLauncher').Add_Click({ & $makeShortcutHandler $false })
-    (Ctrl 'BtnShortcutDirect').Add_Click({ & $makeShortcutHandler $true })
+    (Ctrl 'BtnRailShortcut').Add_Click({ Invoke-CreateShortcut $false })
+    (Ctrl 'BtnShortcutLauncher').Add_Click({ Invoke-CreateShortcut $false })
+    (Ctrl 'BtnShortcutDirect').Add_Click({ Invoke-CreateShortcut $true })
 
-    # Mods handlers
+    # Mods handlers (all safely guarded)
     (Ctrl 'CbModCat').Add_SelectionChanged({ if (-not $script:Suppress -and $script:ModsLoaded) { Refresh-ModsUI } })
     (Ctrl 'TxtModSearch').Add_TextChanged({ if ($script:ModsLoaded) { Refresh-ModsUI } })
     (Ctrl 'LstCatalogMods').Add_SelectionChanged({ Update-SelectedModDetail })
-    (Ctrl 'BtnModRefresh').Add_Click({ Refresh-ModsUI; (Ctrl 'TxtModStatus').Text = $(if ($s.UiLanguage -eq 'العربية') { 'تم تحديث قائمة المودات.' } else { 'Refreshed mods list.' }) })
-    (Ctrl 'BtnOpenModsDir').Add_Click({ Ensure-ModsDirs; Start-Process $ModsDir })
+    (Ctrl 'BtnModRefresh').Add_Click({
+        try { Refresh-ModsUI; (Ctrl 'TxtModStatus').Text = $(if ($s.UiLanguage -eq 'العربية') { 'تم تحديث قائمة المودات.' } else { 'Refreshed mods list.' }) }
+        catch { Write-UiErrorLog 'BtnModRefresh' $_.Exception }
+    })
+    (Ctrl 'BtnOpenModsDir').Add_Click({
+        try { Ensure-ModsDirs; Start-Process explorer.exe $ModsDir }
+        catch { Write-UiErrorLog 'BtnOpenModsDir' $_.Exception }
+    })
     (Ctrl 'BtnAddLocalMod').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
-        Add-Type -AssemblyName System.Windows.Forms
-        $dlg = New-Object Windows.Forms.OpenFileDialog
-        $dlg.Title = if ($isAr) { 'اختر ملف المود لإضافته' } else { 'Add Mod File (.dll / .asi / .luau / .zip / .7z)' }
-        $dlg.Filter = 'Mods (*.dll;*.asi;*.luau;*.zip;*.7z)|*.dll;*.asi;*.luau;*.zip;*.7z|All Files (*.*)|*.*'
-        $dlg.Multiselect = $true
-        if ($dlg.ShowDialog() -eq 'OK') {
-            $added = [System.Collections.Generic.List[string]]::new()
-            foreach ($f in $dlg.FileNames) { foreach ($it in @(Install-ModFromArchiveOrFile $f '' 'direct_dll')) { $added.Add($it) } }
-            Refresh-ModsUI
-            (Ctrl 'TxtModStatus').Text = if ($isAr) { "تمت إضافة $($added.Count) ملف بنجاح." } else { "Added: $($added -join ', ')" }
+        try {
+            Add-Type -AssemblyName System.Windows.Forms
+            $dlg = New-Object Windows.Forms.OpenFileDialog
+            $dlg.Title = if ($isAr) { 'اختر ملف المود لإضافته' } else { 'Add Mod File (.dll / .asi / .luau / .zip / .7z)' }
+            $dlg.Filter = 'Mods (*.dll;*.asi;*.luau;*.zip;*.7z)|*.dll;*.asi;*.luau;*.zip;*.7z|All Files (*.*)|*.*'
+            $dlg.Multiselect = $true
+            if ($dlg.ShowDialog() -eq 'OK') {
+                $added = [System.Collections.Generic.List[string]]::new()
+                foreach ($f in $dlg.FileNames) { foreach ($it in @(Install-ModFromArchiveOrFile $f '' 'direct_dll')) { $added.Add($it) } }
+                Refresh-ModsUI
+                (Ctrl 'TxtModStatus').Text = if ($isAr) { "تمت إضافة $($added.Count) ملف بنجاح." } else { "Added: $($added -join ', ')" }
+            }
+        } catch {
+            Write-UiErrorLog 'BtnAddLocalMod' $_.Exception
+            (Ctrl 'TxtModStatus').Text = if ($isAr) { 'تعذّرت إضافة ملف المود.' } else { "Failed adding mod: $($_.Exception.Message)" }
         }
     })
     (Ctrl 'BtnModToggle').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
-        $idx = (Ctrl 'LstInstalledMods').SelectedIndex
-        if ($idx -lt 0 -or $idx -ge $script:InstalledItems.Count) { return }
-        $im = $script:InstalledItems[$idx]
-        if ($im.Kind -ne 'plugin') { (Ctrl 'TxtModStatus').Text = if ($isAr) { 'هذه أداة مستقلة تعمل من داخل مجلد الأدوات.' } else { 'Standalone tool located inside mods\tools\.' }; return }
-        Ensure-ModsDirs
-        Move-Item -LiteralPath $im.Path -Destination (Join-Path $(if ($im.Enabled) { $ModsDisDir } else { $ModsDir }) $im.Name) -Force
-        Refresh-ModsUI
-        (Ctrl 'TxtModStatus').Text = if ($im.Enabled) { if ($isAr) { 'تم تعطيل المود.' } else { "Disabled $($im.Name)." } } else { if ($isAr) { 'تم تفعيل المود.' } else { "Enabled $($im.Name)." } }
+        try {
+            $idx = (Ctrl 'LstInstalledMods').SelectedIndex
+            if ($idx -lt 0 -or $idx -ge $script:InstalledItems.Count) {
+                (Ctrl 'TxtModStatus').Text = if ($isAr) { 'اختر موداً من قائمة المثبّت لديك أولاً.' } else { 'Select an installed mod first.' }; return
+            }
+            $im = $script:InstalledItems[$idx]
+            if ($im.Kind -ne 'plugin') { (Ctrl 'TxtModStatus').Text = if ($isAr) { 'هذه أداة مستقلة تعمل من داخل مجلد الأدوات.' } else { 'Standalone tool located inside mods\tools\.' }; return }
+            Ensure-ModsDirs
+            Move-Item -LiteralPath $im.Path -Destination (Join-Path $(if ($im.Enabled) { $ModsDisDir } else { $ModsDir }) $im.Name) -Force
+            Refresh-ModsUI
+            (Ctrl 'TxtModStatus').Text = if ($im.Enabled) { if ($isAr) { 'تم تعطيل المود.' } else { "Disabled $($im.Name)." } } else { if ($isAr) { 'تم تفعيل المود.' } else { "Enabled $($im.Name)." } }
+        } catch { Write-UiErrorLog 'BtnModToggle' $_.Exception }
     })
     (Ctrl 'BtnModRemove').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
-        $idx = (Ctrl 'LstInstalledMods').SelectedIndex
-        if ($idx -lt 0 -or $idx -ge $script:InstalledItems.Count) { return }
-        $im = $script:InstalledItems[$idx]
-        if ((Show-Msg $(if ($isAr) { 'هل تريد حذف هذا المود نهائياً؟' } else { "Remove mod '$($im.Name)'?" }) 'YesNo' 'Question' $isAr) -ne 'Yes') { return }
-        Remove-Item -LiteralPath $im.Path -Recurse -Force -ErrorAction SilentlyContinue
-        Refresh-ModsUI
-        (Ctrl 'TxtModStatus').Text = if ($isAr) { 'تم حذف المود.' } else { "Removed $($im.Name)." }
+        try {
+            $idx = (Ctrl 'LstInstalledMods').SelectedIndex
+            if ($idx -lt 0 -or $idx -ge $script:InstalledItems.Count) {
+                (Ctrl 'TxtModStatus').Text = if ($isAr) { 'اختر موداً من قائمة المثبّت لديك أولاً.' } else { 'Select an installed mod first.' }; return
+            }
+            $im = $script:InstalledItems[$idx]
+            if ((Show-Msg $(if ($isAr) { 'هل تريد حذف هذا المود نهائياً؟' } else { "Remove mod '$($im.Name)'?" }) 'YesNo' 'Question' $isAr) -ne 'Yes') { return }
+            Remove-Item -LiteralPath $im.Path -Recurse -Force -ErrorAction SilentlyContinue
+            Refresh-ModsUI
+            (Ctrl 'TxtModStatus').Text = if ($isAr) { 'تم حذف المود.' } else { "Removed $($im.Name)." }
+        } catch { Write-UiErrorLog 'BtnModRemove' $_.Exception }
     })
     (Ctrl 'BtnModInstall').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
-        $idx = (Ctrl 'LstCatalogMods').SelectedIndex
-        if ($idx -lt 0 -or $idx -ge $script:FilteredCatalog.Count) { return }
-        $m = $script:FilteredCatalog[$idx]
-        if ($m.compat -eq 'builtin' -and $m.id -eq 'dlss5-neural-rendering') {
-            $s.Dlss5 = if ($s.Dlss5 -eq 'Off') { 'On (75%)' } else { 'Off' }
-            Load-Form; Refresh-UI
-            if (-not $SmokeTest -and -not $CaptureOut) { Save-Settings $s }
-            (Ctrl 'TxtModStatus').Text = if ($s.Dlss5 -ne 'Off') {
-                if ($isAr) { 'تم تفعيل التصيير العصبي المتقدم في الإعدادات.' } else { 'Enabled DLSS 5 Neural Rendering (75%) in Settings.' }
-            } else {
-                if ($isAr) { 'تم إيقاف التصيير العصبي المتقدم.' } else { 'Disabled DLSS 5 Neural Rendering.' }
+        try {
+            $idx = (Ctrl 'LstCatalogMods').SelectedIndex
+            if ($idx -lt 0 -or $idx -ge $script:FilteredCatalog.Count) { return }
+            $m = $script:FilteredCatalog[$idx]
+            if ($m.compat -eq 'builtin' -and $m.id -eq 'dlss5-neural-rendering') {
+                $s.Dlss5 = if ($s.Dlss5 -eq 'Off') { 'On (75%)' } else { 'Off' }
+                Load-Form; Refresh-UI
+                if (-not $SmokeTest -and -not $CaptureOut) { try { Save-Settings $s } catch {} }
+                (Ctrl 'TxtModStatus').Text = if ($s.Dlss5 -ne 'Off') {
+                    if ($isAr) { 'تم تفعيل التصيير العصبي المتقدم في الإعدادات.' } else { 'Enabled DLSS 5 Neural Rendering (75%) in Settings.' }
+                } else {
+                    if ($isAr) { 'تم إيقاف التصيير العصبي المتقدم.' } else { 'Disabled DLSS 5 Neural Rendering.' }
+                }
+                return
             }
-            return
+            (Ctrl 'TxtModStatus').Text = if ($isAr) { 'جارٍ تنزيل وتثبيت المود...' } else { "Downloading and installing $($m.name)..." }
+            [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
+            $res = Download-AndInstallCatalogMod $m $isAr
+            if ($res.Ok) { Refresh-ModsUI; (Ctrl 'TxtModStatus').Text = $res.Msg }
+            elseif ($res.OpenPage -and $m.release_url) { (Ctrl 'TxtModStatus').Text = $res.Msg; Start-Process $m.release_url }
+            else { (Ctrl 'TxtModStatus').Text = $res.Msg }
+        } catch {
+            Write-UiErrorLog 'BtnModInstall' $_.Exception
+            (Ctrl 'TxtModStatus').Text = if ($isAr) { 'تعذّر تثبيت المود حالياً.' } else { "Install failed: $($_.Exception.Message)" }
         }
-        (Ctrl 'TxtModStatus').Text = if ($isAr) { 'جارٍ تنزيل وتثبيت المود...' } else { "Downloading and installing $($m.name)..." }
-        [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
-        $res = Download-AndInstallCatalogMod $m $isAr
-        if ($res.Ok) { Refresh-ModsUI; (Ctrl 'TxtModStatus').Text = $res.Msg }
-        elseif ($res.OpenPage -and $m.release_url) { (Ctrl 'TxtModStatus').Text = $res.Msg; Start-Process $m.release_url }
-        else { (Ctrl 'TxtModStatus').Text = $res.Msg }
     })
     (Ctrl 'BtnModOpenUrl').Add_Click({
-        $idx = (Ctrl 'LstCatalogMods').SelectedIndex
-        if ($idx -lt 0 -or $idx -ge $script:FilteredCatalog.Count) { return }
-        $m = $script:FilteredCatalog[$idx]; if ($m.release_url) { Start-Process $m.release_url }
+        try {
+            $idx = (Ctrl 'LstCatalogMods').SelectedIndex
+            if ($idx -lt 0 -or $idx -ge $script:FilteredCatalog.Count) { return }
+            $m = $script:FilteredCatalog[$idx]; if ($m.release_url) { Start-Process $m.release_url }
+        } catch { Write-UiErrorLog 'BtnModOpenUrl' $_.Exception }
     })
     (Ctrl 'BtnModSyncPw').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
-        (Ctrl 'TxtModStatus').Text = if ($isAr) { 'جارٍ تحديث قائمة المودات...' } else { 'Syncing live mods catalog...' }
-        [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
-        $res = Sync-PortWatchModsCatalog $script:CatalogMods
-        if ($res.Ok) {
-            $script:CatalogMods = @($res.Mods); Apply-UiStrings; Refresh-ModsUI
-            (Ctrl 'TxtModStatus').Text = if ($isAr) { "تم التحديث بنجاح ($($script:CatalogMods.Count) مود متاح)." } else { "Synced ($($script:CatalogMods.Count) mods, +$($res.Added) new)." }
-        } else { (Ctrl 'TxtModStatus').Text = if ($isAr) { 'تعذّر الاتصال لتحديث القائمة.' } else { "Sync failed: $($res.Err)" } }
+        try {
+            (Ctrl 'TxtModStatus').Text = if ($isAr) { 'جارٍ تحديث قائمة المودات...' } else { 'Syncing live mods catalog...' }
+            [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
+            $res = Sync-PortWatchModsCatalog $script:CatalogMods
+            if ($res.Ok) {
+                $script:CatalogMods = @($res.Mods); Apply-UiStrings; Refresh-ModsUI
+                (Ctrl 'TxtModStatus').Text = if ($isAr) { "تم التحديث بنجاح ($($script:CatalogMods.Count) مود متاح)." } else { "Synced ($($script:CatalogMods.Count) mods, +$($res.Added) new)." }
+            } else { (Ctrl 'TxtModStatus').Text = if ($isAr) { 'تعذّر الاتصال لتحديث القائمة.' } else { "Sync failed: $($res.Err)" } }
+        } catch { Write-UiErrorLog 'BtnModSyncPw' $_.Exception }
     })
 
-    # Launch & System handlers
-    (Ctrl 'BtnPlay').Add_Click({ Read-Form; Save-Settings $s; Start-Game $s $hw })
-    (Ctrl 'BtnBrowse').Add_Click({
-        $isAr = ($s.UiLanguage -eq 'العربية')
-        Add-Type -AssemblyName System.Windows.Forms
-        $d = New-Object Windows.Forms.FolderBrowserDialog
-        $d.Description = if ($isAr) { 'اختر مجلد ملفات اللعبة' } else { 'Select your game folder (containing MicrosoftGame.Config)' }
-        if ($d.ShowDialog() -eq 'OK') { (Ctrl 'TxtGameDir').Text = $d.SelectedPath; Save-Settings $s }
+    # Launch & System handlers (all safely guarded)
+    (Ctrl 'BtnPlay').Add_Click({
+        try { Read-Form; Save-Settings $s; Start-Game $s $hw }
+        catch {
+            Write-UiErrorLog 'BtnPlay' $_.Exception
+            Show-Msg $_.Exception.Message 'OK' 'Error' ($s.UiLanguage -eq 'العربية') | Out-Null
+        }
     })
-    (Ctrl 'BtnOpenSaves').Add_Click({ $sp = if ($script:TitleId) { Join-Path $DataDir "$($script:TitleId)\saves" } else { $DataDir }; New-Item -ItemType Directory -Force $sp | Out-Null; Start-Process $sp })
+    (Ctrl 'BtnBrowse').Add_Click({ Invoke-BrowseGameDir })
+    (Ctrl 'BtnOpenSaves').Add_Click({
+        try {
+            $sp = if ($script:TitleId) { Join-Path $DataDir "$($script:TitleId)\saves" } else { $DataDir }
+            New-Item -ItemType Directory -Force $sp | Out-Null
+            Start-Process explorer.exe $sp
+        } catch { Write-UiErrorLog 'BtnOpenSaves' $_.Exception }
+    })
     (Ctrl 'BtnLatestLog').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
-        $latest = Get-ChildItem -LiteralPath $LogsDir -Filter 'run-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($latest) { Start-Process notepad.exe $latest.FullName } else { Show-Msg $(if ($isAr) { 'لا توجد سجلات تشغيل بعد.' } else { 'No run logs yet.' }) 'OK' 'Information' $isAr | Out-Null }
+        try {
+            $latest = Get-ChildItem -LiteralPath $LogsDir -Filter 'run-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($latest) { Start-Process notepad.exe $latest.FullName } else { Show-Msg $(if ($isAr) { 'لا توجد سجلات تشغيل بعد.' } else { 'No run logs yet.' }) 'OK' 'Information' $isAr | Out-Null }
+        } catch { Write-UiErrorLog 'BtnLatestLog' $_.Exception }
     })
     (Ctrl 'BtnLatestBench').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
-        $latest = Get-ChildItem -LiteralPath $LogsDir -Filter 'benchmark-*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($latest) { Start-Process notepad.exe $latest.FullName } else { Show-Msg $(if ($isAr) { 'لا توجد تقارير أداء بعد. اضغط الزر السادس العلوي أثناء اللعب لبدء الاختبار.' } else { 'No benchmarks yet. Press F6 in-game to run a 30s benchmark.' }) 'OK' 'Information' $isAr | Out-Null }
+        try {
+            $latest = Get-ChildItem -LiteralPath $LogsDir -Filter 'benchmark-*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($latest) { Start-Process notepad.exe $latest.FullName } else { Show-Msg $(if ($isAr) { 'لا توجد تقارير أداء بعد. اضغط الزر السادس العلوي أثناء اللعب لبدء الاختبار.' } else { 'No benchmarks yet. Press F6 in-game to run a 30s benchmark.' }) 'OK' 'Information' $isAr | Out-Null }
+        } catch { Write-UiErrorLog 'BtnLatestBench' $_.Exception }
     })
-    (Ctrl 'BtnEditBindings').Add_Click({ $bp = Join-Path $Bin 'bindings.ini'; if (Test-Path -LiteralPath $bp) { Start-Process notepad.exe $bp } })
+    (Ctrl 'BtnEditBindings').Add_Click({
+        $isAr = ($s.UiLanguage -eq 'العربية')
+        try {
+            $bp = Join-Path $Bin 'bindings.ini'
+            if (Test-Path -LiteralPath $bp) { Start-Process notepad.exe $bp }
+            else { Show-Msg $(if ($isAr) { 'لم يتم إنشاء ملف أزرار التحكم بعد — شغّل اللعبة مرة واحدة أولاً.' } else { 'Key bindings file will be generated on first game launch.' }) 'OK' 'Information' $isAr | Out-Null }
+        } catch { Write-UiErrorLog 'BtnEditBindings' $_.Exception }
+    })
     (Ctrl 'BtnAddDlss').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
-        Add-Type -AssemblyName System.Windows.Forms
-        $dlg = New-Object Windows.Forms.OpenFileDialog
-        $dlg.Filter = 'DLL (*.dll)|*.dll'; $dlg.Multiselect = $true
-        if ($dlg.ShowDialog() -eq 'OK') {
-            $dstDir = Join-Path $Bin 'dlss'; New-Item -ItemType Directory -Force $dstDir | Out-Null
-            foreach ($f in $dlg.FileNames) { Copy-Item -LiteralPath $f -Destination $dstDir -Force }
-            $hw.DlssSrReady = Test-Path -LiteralPath "$Bin\dlss\nvngx_dlss.dll"; $hw.DlssFgReady = Test-Path -LiteralPath "$Bin\dlss\nvngx_dlssg.dll"
-            Refresh-UI
-            (Ctrl 'TxtSysStatus').Text = if ($isAr) { "تمت إضافة $($dlg.FileNames.Count) ملف بنجاح." } else { "Added $($dlg.FileNames.Count) DLSS file(s)." }
-        }
+        try {
+            Add-Type -AssemblyName System.Windows.Forms
+            $dlg = New-Object Windows.Forms.OpenFileDialog
+            $dlg.Filter = 'DLL (*.dll)|*.dll'; $dlg.Multiselect = $true
+            if ($dlg.ShowDialog() -eq 'OK') {
+                $dstDir = Join-Path $Bin 'dlss'; New-Item -ItemType Directory -Force $dstDir | Out-Null
+                foreach ($f in $dlg.FileNames) { Copy-Item -LiteralPath $f -Destination $dstDir -Force }
+                $hw.DlssSrReady = Test-Path -LiteralPath "$Bin\dlss\nvngx_dlss.dll"; $hw.DlssFgReady = Test-Path -LiteralPath "$Bin\dlss\nvngx_dlssg.dll"
+                Refresh-UI
+                (Ctrl 'TxtSysStatus').Text = if ($isAr) { "تمت إضافة $($dlg.FileNames.Count) ملف بنجاح." } else { "Added $($dlg.FileNames.Count) DLSS file(s)." }
+            }
+        } catch { Write-UiErrorLog 'BtnAddDlss' $_.Exception }
     })
     (Ctrl 'BtnCleanLogs').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
-        $h = Invoke-AutoHygiene 6 2; Refresh-Storage $false
-        (Ctrl 'TxtSysStatus').Text = if ($isAr) { "تم تنظيف $($h.Removed) ملف قديم وتوفير $($h.FreedMB) ميجابايت." } else { "Cleaned $($h.Removed) old file(s), freed $($h.FreedMB) MB." }
+        try {
+            $h = Invoke-AutoHygiene 6 2; Refresh-Storage $false
+            (Ctrl 'TxtSysStatus').Text = if ($isAr) { "تم تنظيف $($h.Removed) ملف قديم وتوفير $($h.FreedMB) ميجابايت." } else { "Cleaned $($h.Removed) old file(s), freed $($h.FreedMB) MB." }
+        } catch { Write-UiErrorLog 'BtnCleanLogs' $_.Exception }
     })
     (Ctrl 'BtnResetCache').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
-        if (Get-Process vicecore -ErrorAction SilentlyContinue) { Show-Msg $(if ($isAr) { 'أغلق اللعبة أولاً.' } else { 'Close the game first.' }) 'OK' 'Warning' $isAr | Out-Null; return }
-        if (Test-Path -LiteralPath $CacheDir) {
-            Remove-Item -LiteralPath $CacheDir -Recurse -Force; $script:CachedCacheMB = 0.0; Refresh-Storage $false; Refresh-UI
-            (Ctrl 'TxtSysStatus').Text = if ($isAr) { 'تم مسح التخزين المؤقت (ملفات الحفظ لم تُمس).' } else { 'Shader cache cleared (saves untouched).' }
-        }
+        try {
+            if (Get-Process vicecore -ErrorAction SilentlyContinue) { Show-Msg $(if ($isAr) { 'أغلق اللعبة أولاً.' } else { 'Close the game first.' }) 'OK' 'Warning' $isAr | Out-Null; return }
+            $confirm = Show-Msg $(if ($isAr) { 'هل تريد مسح ذاكرة التخزين المؤقت للشيدرات؟ (ملفات الحفظ آمنة ولن تُمس)' } else { 'Clear shader cache? (Your save files will NOT be touched.)' }) 'YesNo' 'Question' $isAr
+            if ($confirm -ne 'Yes') { return }
+            if (Test-Path -LiteralPath $CacheDir) {
+                Remove-Item -LiteralPath $CacheDir -Recurse -Force -ErrorAction SilentlyContinue
+                $script:CachedCacheMB = 0.0; Refresh-Storage $false; Refresh-UI
+                (Ctrl 'TxtSysStatus').Text = if ($isAr) { 'تم مسح التخزين المؤقت (ملفات الحفظ لم تُمس).' } else { 'Shader cache cleared (saves untouched).' }
+            }
+        } catch { Write-UiErrorLog 'BtnResetCache' $_.Exception }
     })
     (Ctrl 'BtnKeys').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
@@ -3538,6 +3977,7 @@ Direct Shortcuts:
 
     $win.Add_Closing({
         try { $script:SlideTimer.Stop() } catch {}
+        Stop-AsyncCacheSizeScan
         if (-not $SmokeTest -and -not $CaptureOut) { try { Read-Form; Save-Settings $s } catch {} }
     })
 
@@ -3545,7 +3985,7 @@ Direct Shortcuts:
     Populate-LocalizedCombos
     Load-Form
     Switch-HeroSlide $script:HeroSceneIdx $false
-    Switch-SettingsSub 'Display'
+    Switch-SettingsFilter 'All'
     Switch-Tab 'Play'
     Refresh-UI
     Update-RoundedClips
@@ -3570,25 +4010,27 @@ Direct Shortcuts:
             Write-Output "SHOT_OK: $outPath (${w}x${h})"
         }
         $base = $CaptureOut -replace '\.png$',''
-        $progBar.Width = 110
-        # 1) Arabic Play (VODKA layout mirrored RTL + ViceCore Sunset style + VRAM Fit Bar + Official Art Banner)
+        $progBar.Width = 140
+        # 1) Arabic Play (Spacious 1220x780 + 242px Bright Official Art + Crisp 256px Logo)
         $s.UiLanguage = 'العربية'; Populate-LocalizedCombos; Load-Form; Switch-HeroSlide 0 $false; Switch-Tab 'Play'; Refresh-UI
         Save-Shot "$base-play-ar.png"
-        # 2) Arabic Settings (Display & Engine sub-tabs)
-        Switch-Tab 'Settings'; Switch-SettingsSub 'Display'
-        Save-Shot "$base-settings-display-ar.png"
-        Switch-SettingsSub 'Engine'
+        # 2) Arabic Categorized Settings (All view + Engine filter)
+        Switch-Tab 'Settings'; Switch-SettingsFilter 'All'
+        Save-Shot "$base-settings-all-ar.png"
+        Switch-SettingsFilter 'Upscale'
+        Save-Shot "$base-settings-upscale-ar.png"
+        Switch-SettingsFilter 'Engine'
         Save-Shot "$base-settings-engine-ar.png"
         # 3) Arabic Mods & System
         Switch-Tab 'Mods'; Refresh-ModsUI
         Save-Shot "$base-mods-ar.png"
         Switch-Tab 'System'
         Save-Shot "$base-system-ar.png"
-        # 4) English Play & Settings (LTR VODKA Layout)
-        $s.UiLanguage = 'English'; Populate-LocalizedCombos; Load-Form; Switch-HeroSlide 0 $false; Switch-Tab 'Play'; Refresh-UI
+        # 4) English Play & Categorized Settings
+        $s.UiLanguage = 'English'; Populate-LocalizedCombos; Load-Form; Switch-HeroSlide 1 $false; Switch-Tab 'Play'; Refresh-UI
         Save-Shot "$base-play-en.png"
-        Switch-Tab 'Settings'; Switch-SettingsSub 'Upscale'
-        Save-Shot "$base-settings-upscale-en.png"
+        Switch-Tab 'Settings'; Switch-SettingsFilter 'All'
+        Save-Shot "$base-settings-all-en.png"
         $win.Close()
         exit 0
     }
@@ -3613,6 +4055,7 @@ Direct Shortcuts:
     $script:SlideTimer.Start()
     [void]$win.ShowDialog()
 } catch {
+    Write-UiErrorLog 'StartupFatal' $_.Exception
     Show-Msg "Launcher startup error:`n$($_.Exception.Message)`n$($_.ScriptStackTrace)" 'OK' 'Error' $false | Out-Null
     exit 1
 }

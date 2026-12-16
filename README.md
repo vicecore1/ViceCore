@@ -1,4 +1,4 @@
-# ViceCore — Windows x64 Xbox Series (Scarlett) GDK & D3D12 Runtime (`v1.3.0`)
+# ViceCore — Windows x64 Xbox Series (Scarlett) GDK & D3D12 Runtime (`v1.3.1`)
 
 **ViceCore** is an open-source (`GPL-3.0-or-later`) Windows x64 **Xbox Series X|S (Scarlett / Gen9)** GDK compatibility layer, **RDNA2 shader recompiler**, and bilingual desktop launcher written in Rust. It translates console **PE32+** executables, **`d3d12_xs`** graphics command lists, **`xgameruntime` / `KernelX` / `XMem`** calls, **`DirectStorage` / `BCPack`** streams, and **`XMA2` / Opus** audio natively onto **Windows 10/11 DirectX 12** with Hardware DXR 1.1.
 
@@ -8,7 +8,7 @@
 
 ## Quick Start (Packaged Release)
 
-1. Download **`ViceCore-v1.3.0.zip`** and **`ViceCore-v1.3.0-SHA256SUMS.txt`** from [GitHub Releases](https://github.com/vicecore1/ViceCore/releases/latest).
+1. Download **`ViceCore-v1.3.1.zip`** and **`ViceCore-v1.3.1-SHA256SUMS.txt`** from [GitHub Releases](https://github.com/vicecore1/ViceCore/releases/latest).
 2. Extract the archive to an SSD (keep the full folder structure intact).
 3. Double-click **`ViceCore.cmd`** at the root of the extracted folder.
 4. Click **Select Folder...** and choose your title folder containing `MicrosoftGame.Config`.
@@ -32,7 +32,7 @@
 
 ---
 
-## Key Engineering Improvements in `v1.3.0`
+## Key Engineering Improvements in `v1.3.1`
 
 ### 1. Zero-Cache-Rebuild Runtime & GPU Stability Upgrades
 - **Parallel Burst Buffer-View Remake (`crates/larp-gpu/src/heappass.rs`, `draw.rs`):** Remakes bursts of 64+ heap buffer views concurrently across CPU helper threads (`LARP_HEAP_PASS_HELPERS`, enabled by default) paired with our 64-stripe `made_locks`, eliminating weapon-draw stutters in combat.
@@ -43,12 +43,12 @@
 - **Windows 11 EcoQoS Opt-Out (`crates/larp-hle/src/runtime.rs`):** Opts out of `PROCESS_POWER_THROTTLING_EXECUTION_SPEED` while preserving the 1 ms mixer timer resolution opt-out (`LARP_DISABLE_ECOQOS=0` reverts).
 - **SplitMix64 Texture Worker Sharding & DirectStorage Worker Clamping (`texevents.rs`, `dstorage.rs`):** Eliminates 64 KiB-aligned texture shard collisions and clamps DirectStorage workers cleanly on 6–7 thread CPUs.
 - **In-Game Photo Mode Screenshots (`crates/larp-gpu/src/capture.rs`, `crates/larp-hle/src/modules/display.rs`):** Implements `XAppCaptureTakeScreenshot` saving full-resolution PNGs to `%USERPROFILE%\Pictures\ViceCore` (or `LARP_SCREENSHOTS_DIR`).
-- **Non-Invalidating Warm Pipeline Manifest (`VCMANF01`):** Keeps all new `v1.3.0` runtime environment variables inside `RUNTIME_ONLY` in `pipeline/manifest.rs` so existing shader caches stay 100% valid.
+- **Non-Invalidating Warm Pipeline Manifest (`VCMANF01`):** Keeps all new `v1.3.1` runtime environment variables inside `RUNTIME_ONLY` in `pipeline/manifest.rs` so existing shader caches stay 100% valid.
 
-### 2. Redesigned Sidebar Launcher (`v1.3.0`)
-- Clean dark frame + `212 px` sidebar rail + inset lighter content page + pinned `72 px` bottom action footer with **PLAY GAME** always at the end.
-- **Live Approx. VRAM Fit Bar:** Estimates VRAM footprint by console profile, resolution, textures, RT profile, upscaler, and Frame Generation with **1-click Trim to fit** and **Undo**.
-- **More Controls, Simpler Layout:** 40 real settings organized into 5 clear sub-tabs (`Display`, `Upscaling & FG`, `Quality & World`, `Controls & Arabic`, `Engine & Advanced`), each with a 1-line beginner-friendly explanation in pure Arabic and pure English.
+### 2. Spacious, Crash-Free Categorized Sidebar Launcher (`v1.3.1`)
+- **Zero-Crash Event Architecture:** Eliminated PowerShell 5.1 ThreadPool runspace crashes on the System tab (replaced with isolated async `[PowerShell]::Create()` polling) and `.GetNewClosure()` mirror scope traps on quick controls, backed by a global `Dispatcher.UnhandledException` guard (`33/33` buttons, `31/31` combos, `20/20` switches stress-tested with `0` errors).
+- **Spacious Cohesive Design (`1220x780`, resizable + maximize):** Refined matte obsidian slate palette (`#0D0E13` / `#14161E` / `#1B1E28`) with a single unified sunset accent, razor-sharp `256x256` decoded brand emblem, prominent `224 px` bright artwork auto-showcase, and live **Approx. VRAM fit** bar with **Trim to fit / Undo**.
+- **9 Categorized Settings Sections:** All 40 controls are grouped inside 9 clearly titled Category Cards (each with an accent bar, title, subtitle, and option count) filterable via `All` + 5 instant group pills in pure Arabic and pure English (`~2 ms` tab switch).
 
 ---
 
