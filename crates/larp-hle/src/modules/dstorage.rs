@@ -589,7 +589,7 @@ fn dstorage_workers_for(ram_gib: Option<u64>, parallelism: usize) -> usize {
     } else if parallelism >= 8 {
         (parallelism / 2).max(4)
     } else {
-        parallelism.max(1)
+        parallelism.clamp(1, 4)
     };
     cpu_cap.min(memory_cap(ram_gib))
 }
@@ -1634,7 +1634,10 @@ mod queue_tests {
         assert_eq!(dstorage_workers_for(Some(65), 32), 8);
         assert_eq!(dstorage_workers_for(Some(128), 32), 8);
         assert_eq!(dstorage_workers_for(None, 12), 8);
+        assert_eq!(dstorage_workers_for(Some(32), 10), 5);
         assert_eq!(dstorage_workers_for(Some(32), 8), 4);
+        assert_eq!(dstorage_workers_for(Some(32), 7), 4);
+        assert_eq!(dstorage_workers_for(Some(32), 6), 4);
         assert_eq!(dstorage_workers_for(Some(32), 4), 4);
         assert_eq!(dstorage_workers_for(Some(16), 0), 1);
         assert_eq!(staging_floor(Some(8)), 32 << 20);

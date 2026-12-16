@@ -1,7 +1,6 @@
 ViceCore — Mods Folder (mods\)
 ==============================
 
-How mods work in ViceCore:
 - Place any .dll or .asi mod directly inside mods\ to load automatically on launch.
 - Place .luau scripts inside mods\ for ViceHook runtime scripting.
 - Disabled mods live in mods\disabled\ and are safely skipped.

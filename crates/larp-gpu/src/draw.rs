@@ -4044,6 +4044,13 @@ impl State {
         // it is named below.
         static GONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let mut alive = !GONE.load(Ordering::Relaxed) && crate::descriptor::host::device_removed().is_none();
+        // Many named slots (a burst of views the title wrote, e.g. raising a
+        // weapon in combat): made ahead on helper threads and this one, so the
+        // loop below finds them made instead of making each in turn under the
+        // pass's lock (`crate::heappass`).
+        if alive && slots.len() >= crate::heappass::MIN_SLOTS {
+            crate::heappass::premake(heap, host, &slots);
+        }
         for (n, &index) in slots.iter().enumerate() {
             // For a slot of the sweep's share: whether the title wrote it
             // since the pass began, and the counts now. Taken before the
@@ -6901,9 +6908,36 @@ impl State {
             // apply to it. Records executed in parts are clamped: a clamp
             // binds a compute pipeline of its own and copies clamped active
             // records into a place of a scratch buffer.
-            let unclamped = parts.is_none();
+            let mut unclamped = parts.is_none();
             let bounded = if parts.is_some() {
                 crate::indirect::bound_split(list, (&args.buffer, offset))
+            } else if kind == MESH && max != 0 && crate::indirect::mesh_guard_enabled() {
+                // `LARP_GUARD_MESH_INDIRECT=1`: clamp indirect mesh records into
+                // list scratch space (`crate::indirect::bound_mesh`). Falls back
+                // cleanly to the title's buffer if layout/budget rejects clamping.
+                let count_arg = counter.as_ref().map(|(s, at)| (&s.buffer, s.offset(*at)));
+                unclamped = false;
+                match crate::indirect::bound_mesh(list, (&args.buffer, offset), stride, max, count_arg) {
+                    Some((b, o)) => {
+                        static LOGGED: std::sync::Once = std::sync::Once::new();
+                        LOGGED.call_once(|| {
+                            tracing::info!("indirect mesh guard recorded (LARP_GUARD_MESH_INDIRECT=1)")
+                        });
+                        Some((b, o))
+                    }
+                    None => {
+                        static SAID: std::sync::Once = std::sync::Once::new();
+                        SAID.call_once(|| {
+                            tracing::warn!(
+                                stride,
+                                max,
+                                "indirect mesh guard: a record set could not be clamped; it runs as the title made it \
+                                 (said once)"
+                            )
+                        });
+                        Some((args.buffer.clone(), offset))
+                    }
+                }
             } else {
                 Some((args.buffer.clone(), offset))
             };

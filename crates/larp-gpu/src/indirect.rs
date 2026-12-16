@@ -748,6 +748,44 @@ fn record_clamp_at(
     true
 }
 
+/// `LARP_GUARD_MESH_INDIRECT=1`: indirect mesh dispatches go through the clamp
+/// ([`bound_mesh`]) instead of running the title's records as they are. Off by
+/// default. RX 7900 XT / RDNA3 hangs (device removed, no page fault) can stop
+/// inside indirect mesh draws when an unfilled slot asks for four billion groups.
+pub(crate) fn mesh_guard_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("LARP_GUARD_MESH_INDIRECT")
+            .is_ok_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"));
+        if on {
+            tracing::info!(
+                "indirect mesh dispatches go through the argument clamp (LARP_GUARD_MESH_INDIRECT=1): a record over \
+                 65,535 groups runs empty, y and z are cut to 1, and the list's budget bounds the rest"
+            );
+        }
+        on
+    })
+}
+
+/// [`mesh_guard_enabled`]: clamps `records` indirect mesh records at `src`
+/// (each `stride` bytes, optional `count`) into list-owned scratch space.
+pub(crate) fn bound_mesh(
+    list: &HostList,
+    src: (&ID3D12Resource, u64),
+    stride: u32,
+    records: u32,
+    count: Option<(&ID3D12Resource, u64)>,
+) -> Option<(ID3D12Resource, u64)> {
+    let spec = (MESH_KIND, stride, records);
+    let bytes = validate_layout(spec, src.1, count.map(|(_, off)| off))?;
+    let (c, budget) = (clamp()?, list.budget()?);
+    let (dst, at) = list.indirect_slot(bytes)?;
+    clamp_into_at(list, c, (&dst, at), budget, src, count, spec, 0).then_some((dst, at))
+}
+
+/// The clamp's kind for a mesh record (`draw.rs`'s `MESH`).
+const MESH_KIND: u32 = 10;
+
 /// One pass of the clamp: the source, count (or table) and destination
 /// GPU addresses, its constants, and its records.
 type Pass = (u64, u64, u64, [u32; 6], u32);
@@ -1086,5 +1124,14 @@ mod clamp_shader_tests {
             assert_eq!(*wrap_budget_p.add(5), 62, "records 2..64 (62 records) must be clamped");
             assert_eq!(*wrap_budget_p.add(6), 64, "all 64 records counted");
         }
+    }
+
+    #[test]
+    fn validate_layout_accepts_mesh_records_for_the_mesh_guard() {
+        assert_eq!(super::validate_layout((super::MESH_KIND, 12, 4), 0, None), Some(48));
+        assert_eq!(super::validate_layout((super::MESH_KIND, 16, 2), 4, Some(8)), Some(32));
+        assert_eq!(super::validate_layout((super::MESH_KIND, 8, 1), 0, None), None);
+        assert_eq!(super::validate_layout((super::MESH_KIND, 14, 1), 0, None), None);
+        assert_eq!(super::validate_layout((super::MESH_KIND, 12, 1), 2, None), None);
     }
 }

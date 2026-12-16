@@ -17,6 +17,6 @@ ViceCore is built on open-source software and redistributable SDK components. Al
 7. **Intel XeSS 2 & XeLL SDK (`bin\xess\`)**
    - Publisher: Intel Corporation — Intel XeSS SDK License.
 8. **Native In-Game Arabic Localization Pack (`arabic\`)**
-   - Source: `Tetn5/GTA6-Arabic` community translation + bundled Arabic font atlases (IBM Plex Sans Arabic — SIL OFL 1.1, Thmanyah Sans/Serif, Tahoma).
+   - Community Arabic translation pack + bundled Arabic font atlases (IBM Plex Sans Arabic — SIL OFL 1.1, Thmanyah Sans/Serif, Tahoma).
 9. **Community Mods Catalog (`mods-catalog.json`)**
-   - Curated metadata referencing official GitHub Releases and PortWatch VI (`4lwayz/portwatch-vi`). No third-party user mods are pre-installed; users download mods directly from each author's repository.
+   - Curated metadata referencing official GitHub Releases. No third-party user mods are pre-installed; users download mods directly from each author's repository.

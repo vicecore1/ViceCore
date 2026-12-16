@@ -1,4 +1,4 @@
-﻿# ViceCore - GTA VI PC Runtime Launcher (v1.2.0 · Full-Bleed Frosted Glass · Auto Carousel · Strict Language Purity)
+﻿# ViceCore v1.3.0 - PC Runtime Launcher (VODKA Shell Layout · ViceCore Sunset/Plum Style · Strict Single-Language Purity)
 param(
     [switch]$NoGui,
     [switch]$SmokeTest,
@@ -36,7 +36,7 @@ $LogoPath    = Join-Path $Assets 'gtavi-logo.png'
 $CacheDir    = Join-Path $Root 'cache'
 $DataDir     = Join-Path $Root 'data'
 $LogsDir     = Join-Path $Root 'logs'
-$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.2.0' }
+$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.3.0' }
 
 $XessUrl          = 'https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip'
 $XessSha          = '88B8A373F30E33F3558A77A93E634F11B8132FC3047EA1A8EDEEAD32B8471990'
@@ -47,7 +47,7 @@ $StreamlineZipSha = '32041E51DB0CAB709A271B72A352281B690C2ABBD669A827809401A5DD2
 $DlssgSha         = '8D59D49B36410DD6B62FEF2503A5871D347415BD85D943FA0848563A95DD50C7'
 $PortWatchModsUrl = 'https://raw.githubusercontent.com/4lwayz/portwatch-vi/main/data/mods.json'
 
-# 6 Genuine Official Rockstar Games GTA VI Artworks (Full-bleed auto-crossfade carousel — NEVER leaves frame!)
+# 6 Genuine Official Artworks for the Compact Hero Auto-Carousel (Strict Single-Language Titles)
 $HeroScenes = @(
     [pscustomobject]@{ File='gtavi-01-jason-lucia-rooftop.jpg'; PillAr='السطح';     PillEn='Rooftop';   TitleAr='جيسون ولوسيا · فوق سطح ليونيدا'; TitleEn='Jason & Lucia · Leonida Rooftop'; AlignY='Top' },
     [pscustomobject]@{ File='gtavi-02-jason-lucia-car.jpg';     PillAr='السيارة';   PillEn='Car';       TitleAr='جيسون ولوسيا · مستعدّان للانطلاق'; TitleEn='Jason & Lucia · Lock & Load';     AlignY='Top' },
@@ -61,9 +61,10 @@ $script:GameExeName   = ''
 $script:TitleId       = ''
 $script:BitmapCache   = @{}
 $script:CachedCacheMB = $null
+$script:TrimUndoState = $null
 
 function Show-Msg([string]$text, [string]$buttons = 'OK', [string]$icon = 'Information', [bool]$isAr = $false) {
-    $cap = if ($isAr) { 'مشغّل فايس كور' } else { 'ViceCore · GTA VI PC Runtime' }
+    $cap = if ($isAr) { 'مشغّل فايس كور' } else { 'ViceCore · PC Runtime' }
     $mbBtn = [System.Windows.MessageBoxButton]::$buttons
     $mbImg = [System.Windows.MessageBoxImage]::$icon
     [System.Windows.MessageBox]::Show($text, $cap, $mbBtn, $mbImg).ToString()
@@ -78,15 +79,15 @@ function Protect-UserPath([string]$text) {
     $text
 }
 
-function New-GtaDesktopShortcut([switch]$DirectLaunch, [bool]$isAr = $false) {
+function New-DesktopShortcut([switch]$DirectLaunch, [bool]$isAr = $false) {
     $desk = [Environment]::GetFolderPath('Desktop')
     if (-not $desk -or -not (Test-Path -LiteralPath $desk)) {
         return [pscustomobject]@{ Ok = $false; Path = ''; Msg = 'Desktop folder not found.' }
     }
     $lnkName = if ($DirectLaunch) {
-        if ($isAr) { 'GTA VI (دخول مباشر).lnk' } else { 'GTA VI (Direct Play).lnk' }
+        if ($isAr) { 'فايس كور (دخول مباشر).lnk' } else { 'ViceCore (Direct Play).lnk' }
     } else {
-        'GTA VI.lnk'
+        'ViceCore.lnk'
     }
     $lnkPath = Join-Path $desk $lnkName
     $psExe   = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -99,7 +100,7 @@ function New-GtaDesktopShortcut([switch]$DirectLaunch, [bool]$isAr = $false) {
         $sc.Arguments        = $argsStr
         $sc.WorkingDirectory = $Root
         $sc.WindowStyle      = 7
-        $sc.Description      = if ($DirectLaunch) { 'ViceCore · GTA VI (Direct Launch)' } else { 'ViceCore · GTA VI Launcher' }
+        $sc.Description      = if ($DirectLaunch) { 'ViceCore Runtime (Direct Launch)' } else { 'ViceCore Runtime Launcher' }
         if (Test-Path -LiteralPath $IconPath) { $sc.IconLocation = "$IconPath,0" }
         $sc.Save()
         [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($sc)
@@ -111,7 +112,7 @@ function New-GtaDesktopShortcut([switch]$DirectLaunch, [bool]$isAr = $false) {
 }
 
 if ($CreateDesktopShortcut) {
-    $r = New-GtaDesktopShortcut -isAr:$false
+    $r = New-DesktopShortcut -isAr:$false
     if ($r.Ok) { Write-Output "SHORTCUT_OK: $($r.Path)"; exit 0 }
     Write-Output "SHORTCUT_ERR: $($r.Msg)"; exit 1
 }
@@ -132,7 +133,7 @@ function Set-Title($dir) {
     [bool]$t
 }
 
-function Load-BitmapFast([string]$path, [int]$decodeW = 1280) {
+function Load-BitmapFast([string]$path, [int]$decodeW = 960) {
     if (-not $path -or -not (Test-Path -LiteralPath $path)) { return $null }
     $cacheKey = "$path|$decodeW"
     if ($script:BitmapCache.ContainsKey($cacheKey)) { return $script:BitmapCache[$cacheKey] }
@@ -153,8 +154,8 @@ function Get-ShortGpuName([string]$name) {
     $n = ($name -replace '\(TM\)|\(R\)|Corporation|Graphics|Series','').Trim()
     $n = ($n -replace '^(AMD|NVIDIA|Intel)\s+','').Trim()
     $n = ($n -replace '\s{2,}',' ').Trim()
-    if ($n.Length -gt 24) { $n = $n.Substring(0, 24).Trim() }
-    if ($n) { $n.ToUpper() } else { 'DX12 GPU' }
+    if ($n.Length -gt 26) { $n = $n.Substring(0, 26).Trim() }
+    if ($n) { $n } else { 'DX12 GPU' }
 }
 
 function Get-ArabicFontFile([string]$fontLabel) {
@@ -196,7 +197,7 @@ function Get-HardwareFast {
     $best   = @($gpuList | Sort-Object @{E={$_.Discrete}; Descending=$true}, @{E={$_.Vram}; Descending=$true}) | Select-Object -First 1
     $name   = if ($best) { $best.Name } else { 'Unknown DX12 GPU' }
     $vram   = if ($best) { [uint64]$best.Vram } else { [uint64]0 }
-    $vramGB = [int][math]::Round($vram / 1GB)
+    $vramGB = [math]::Round($vram / 1GB, 1)
 
     $vendor = [string]($(switch -Regex ($name) {
         'NVIDIA|GeForce' { 'NVIDIA' }
@@ -278,7 +279,7 @@ function Get-HardwareFast {
 
     [pscustomobject]@{
         Gpu = $name; ShortGpu = Get-ShortGpuName $name; Vendor = $vendor; Gen = $gen; HasDxr = $hasDxr
-        GpuTier = $gpuTier; VramGB = $vramGB; RamGB = $ramGB; Cores = $cores; Threads = $threads
+        GpuTier = $gpuTier; VramGB = [int][math]::Round($vramGB); VramExactGB = $vramGB; RamGB = $ramGB; Cores = $cores; Threads = $threads
         Cpu = $cpu; Os = $osVer
         FsrReady = $fsrReady; DlssSrReady = $dlssSrReady; DlssFgReady = $dlssFgReady
         XessSrReady = $xessSrReady; XessFgReady = $xessFgReady
@@ -293,8 +294,7 @@ $UiLangToCode = @{
     'Polski' = 'pl'; 'Türkçe' = 'tr'; '中文 (简体)' = 'zh-CN'; '中文 (繁體)' = 'zh-TW'
 }
 
-# STRICT SINGLE-LANGUAGE OPTION TABLES:
-# Every Ar label contains ZERO English letters (A-Z); every En label contains ZERO Arabic letters!
+# STRICT SINGLE-LANGUAGE OPTION TABLES (ZERO A-Z in Ar; ZERO Arabic in En!)
 $LocalizedChoiceSpecs = [ordered]@{
     ArabicFont = @(
         @{ Key='IBM Plex Arabic'; Ar='خط آي بي إم العربي';  En='IBM Plex Arabic' },
@@ -326,12 +326,12 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='Game';  Ar='افتراضي اللعبة';     En='Game Default' }
     )
     Upscaler = @(
-        @{ Key='Auto (Best for GPU)'; Ar='تلقائي (الأفضل لبطاقتك)'; En='Auto (Best for GPU)' },
-        @{ Key='AMD FSR 3.1';         Ar='رفع الدقة القياسي (3.1)'; En='AMD FSR 3.1' },
-        @{ Key='AMD FSR 4 (AI)';      Ar='رفع الدقة بالذكاء (4)';   En='AMD FSR 4 (AI)' },
-        @{ Key='Intel XeSS 2 (AI)';   Ar='رفع الدقة الذكي (إنتل)';  En='Intel XeSS 2 (AI)' },
+        @{ Key='Auto (Best for GPU)'; Ar='تلقائي (الأفضل لبطاقتك)';  En='Auto (Best for GPU)' },
+        @{ Key='AMD FSR 3.1';         Ar='رفع الدقة القياسي (3.1)';  En='AMD FSR 3.1' },
+        @{ Key='AMD FSR 4 (AI)';      Ar='رفع الدقة بالذكاء (4)';    En='AMD FSR 4 (AI)' },
+        @{ Key='Intel XeSS 2 (AI)';   Ar='رفع الدقة الذكي (إنتل)';   En='Intel XeSS 2 (AI)' },
         @{ Key='NVIDIA DLSS';         Ar='رفع الدقة الذكي (إنفيديا)'; En='NVIDIA DLSS' },
-        @{ Key='Native 1:1';          Ar='أصلي بدون رفع دقة';       En='Native 1:1' }
+        @{ Key='Native 1:1';          Ar='أصلي بدون رفع دقة';        En='Native 1:1' }
     )
     UpscaleQuality = @(
         @{ Key='Native (100%)';       Ar='أصلي كامل (100%)'; En='Native (100%)' },
@@ -341,9 +341,9 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='Performance (50%)';   Ar='أداء عالٍ (50%)';  En='Performance (50%)' }
     )
     RenderProfile = @(
-        @{ Key='Smart RT + VRS'; Ar='تتبع أشعة ذكي + تظليل متغير'; En='Smart RT + VRS (Fastest)' },
-        @{ Key='Full RT + VRS';  Ar='تتبع أشعة كامل + تظليل متغير'; En='Full RT + VRS (Balanced)' },
-        @{ Key='Full RT';        Ar='تتبع أشعة كامل أصلي';         En='Full RT Native (Heaviest)' },
+        @{ Key='Smart RT + VRS'; Ar='تتبع أشعة ذكي + تظليل متغير';    En='Smart RT + VRS (Balanced)' },
+        @{ Key='Full RT + VRS';  Ar='تتبع أشعة كامل + تظليل متغير';   En='Full RT + VRS (High Quality)' },
+        @{ Key='Full RT';        Ar='تتبع أشعة كامل أصلي';            En='Full RT Native (Heaviest)' },
         @{ Key='Fast RT + VRS';  Ar='أداء فائق للظلال + تظليل متغير'; En='Fast RT + VRS (Max FPS)' }
     )
     FrameRate = @(
@@ -364,8 +364,15 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='DLSS MFG 4x';           Ar='مضاعفة إنفيديا (4 أضعاف)';  En='DLSS MFG 4x' },
         @{ Key='XeSS FG 2x';            Ar='مضاعفة إنتل (ضعفان)';       En='XeSS FG 2x' }
     )
+    DlssPreset = @(
+        @{ Key='Auto'; Ar='تلقائي (الأحدث)'; En='Auto (Default M)' },
+        @{ Key='M';    Ar='نموذج م (دقة عالية)'; En='Preset M (Transformer)' },
+        @{ Key='K';    Ar='نموذج ك (الأخف)';     En='Preset K (Lighter)' },
+        @{ Key='L';    Ar='نموذج ل (متوازن)';    En='Preset L (Balanced)' },
+        @{ Key='J';    Ar='نموذج ج (كلاسيكي)';   En='Preset J (Classic)' }
+    )
     Dlss5 = @(
-        @{ Key='Off';       Ar='إيقاف';                    En='Off' },
+        @{ Key='Off';       Ar='إيقاف';                   En='Off' },
         @{ Key='On (100%)'; Ar='تشغيل (دقة كاملة 100%)';  En='On (100% Native)' },
         @{ Key='On (75%)';  Ar='تشغيل (متوازن 75%)';      En='On (75% Balanced)' },
         @{ Key='On (50%)';  Ar='تشغيل (سريع 50%)';        En='On (50% Fast)' }
@@ -379,7 +386,7 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='On';  Ar='تشغيل تلقائي قبل الرسوميات'; En='On (Pre-D3D12)' }
     )
     AntiLag = @(
-        @{ Key='Auto';                Ar='تلقائي (آمن ومستقر)';     En='Auto (Safe)' },
+        @{ Key='Auto';                Ar='تلقائي (آمن ومستقر)';       En='Auto (Safe)' },
         @{ Key='AMD Anti-Lag 2';      Ar='تقليل التأخير (إيه إم دي)'; En='AMD Anti-Lag 2' },
         @{ Key='NVIDIA Reflex';       Ar='تقليل التأخير (إنفيديا)';   En='NVIDIA Reflex' },
         @{ Key='NVIDIA Reflex Boost'; Ar='تقليل التأخير الفائق';      En='NVIDIA Reflex Boost' },
@@ -390,6 +397,11 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='Default'; Ar='افتراضية';          En='Default' },
         @{ Key='Medium';  Ar='متوسطة';            En='Medium' },
         @{ Key='Low';     Ar='منخفضة';            En='Low' }
+    )
+    TexStreaming = @(
+        @{ Key='Auto';    Ar='تلقائي حسب ذاكرة البطاقة'; En='Auto (Match VRAM)' },
+        @{ Key='Default'; Ar='افتراضي (عالي)';           En='Default (High)' },
+        @{ Key='Low';     Ar='خفيف (يوفر الذاكرة)';      En='Low (Saves VRAM)' }
     )
     Sharpening = @(
         @{ Key='0.5'; Ar='متوسطة (0.5)'; En='Medium (0.5)' },
@@ -408,13 +420,17 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='Off'; Ar='إيقاف (أوضح)'; En='Off (Cleaner)' },
         @{ Key='On';  Ar='تشغيل';        En='On' }
     )
+    DepthOfField = @(
+        @{ Key='Off'; Ar='إيقاف (صورة أوضح وأسرع)'; En='Off (Sharper & Faster)' },
+        @{ Key='On';  Ar='تشغيل (عزل سينمائي)';     En='On (Cinematic Blur)' }
+    )
     Window = @(
         @{ Key='Borderless'; Ar='ملء الشاشة بلا حدود'; En='Borderless Fullscreen' },
         @{ Key='Windowed';   Ar='نافذة عادية';         En='Windowed' }
     )
     Console = @(
-        @{ Key='Series S'; Ar='سيريس إس (أسرع وأخف)'; En='Xbox Series S (Faster)' },
-        @{ Key='Series X'; Ar='سيريس إكس (أثقل)';     En='Xbox Series X (Heavier)' }
+        @{ Key='Series S'; Ar='سيريس إس (أسرع وأخف)'; En='Series S (Faster, Less VRAM)' },
+        @{ Key='Series X'; Ar='سيريس إكس (تفاصيل أعلى)'; En='Series X (Higher Detail)' }
     )
     Controls = @(
         @{ Key='Auto';             Ar='تلقائي (يد + ماوس)'; En='Auto (Both)' },
@@ -426,6 +442,18 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='Keyboard';    Ar='كيبورد وماوس'; En='Keyboard & Mouse' },
         @{ Key='PlayStation'; Ar='بلايستيشن';    En='PlayStation' },
         @{ Key='Xbox';        Ar='إكس بوكس';     En='Xbox' }
+    )
+    SubrenderWorkers = @(
+        @{ Key='Auto'; Ar='تلقائي (حسب المعالج)'; En='Auto (Match CPU)' },
+        @{ Key='5';    Ar='5 خيوط تصيير';         En='5 Threads' },
+        @{ Key='6';    Ar='6 خيوط تصيير';         En='6 Threads' },
+        @{ Key='7';    Ar='7 خيوط تصيير';         En='7 Threads' },
+        @{ Key='8';    Ar='8 خيوط تصيير';         En='8 Threads' }
+    )
+    WarmManifest = @(
+        @{ Key='On';     Ar='مفعّل (تشغيل فوري)';    En='On (Fastest Warm Boot)' },
+        @{ Key='Verify'; Ar='فحص وإصلاح تلقائي';     En='Verify & Repair' },
+        @{ Key='Off';    Ar='إيقاف (فحص كامل دائماً)'; En='Off (Full Scan)' }
     )
 }
 
@@ -449,37 +477,54 @@ function Get-OptimalDefaults($hw) {
     $defCon = if ($hw.VramGB -ge 16 -and $hw.RamGB -ge 32 -and $hw.GpuTier -ge 3.8) { 'Series X' } else { 'Series S' }
     $defTex = if ($hw.VramGB -eq 0 -or $hw.VramGB -ge 12) { 'Full' } else { 'Medium' }
     [ordered]@{
-        GameDir        = ''
-        ActivePreset   = '1'
-        UiLanguage     = 'العربية'
-        GameLocale     = 'English (en-US)'
-        ArabicMod      = if ($hw.ArabicReady) { 'On' } else { 'Off' }
-        ArabicFont     = 'IBM Plex Arabic'
-        EnableMods     = 'On'
-        Console        = $defCon
-        Resolution     = $defRes
-        Upscaler       = 'Auto (Best for GPU)'
-        UpscaleQuality = 'Balanced (58%)'
-        RenderProfile  = 'Smart RT + VRS'
-        Sharpening     = '0.5'
-        MotionBlur     = 'Off'
-        FrameRate      = 'Uncapped'
-        FrameGen       = 'Off'
-        Dlss5          = 'Off'
-        DlssgSm86      = 'Off'
-        OptiScaler     = 'Off'
-        AntiLag        = 'Auto'
-        Window         = 'Borderless'
-        TextureDetail  = $defTex
-        Controls       = 'Auto'
-        Prompts        = 'Auto'
-        Overlay        = 'On'
-        SkipIntro      = 'On'
-        AutoHygiene    = 'On'
-        HeroScene      = '0'
-        AutoCycle      = 'On'
-        Extra          = ''
-        PublicMigrated = '4'
+        GameDir            = ''
+        ActivePreset       = '1'
+        UiLanguage         = 'العربية'
+        GameLocale         = 'English (en-US)'
+        ArabicMod          = if ($hw.ArabicReady) { 'On' } else { 'Off' }
+        ArabicFont         = 'IBM Plex Arabic'
+        EnableMods         = 'On'
+        Console            = $defCon
+        Resolution         = $defRes
+        Upscaler           = 'Auto (Best for GPU)'
+        UpscaleQuality     = 'Balanced (58%)'
+        RenderProfile      = 'Smart RT + VRS'
+        Sharpening         = '0.5'
+        MotionBlur         = 'Off'
+        DepthOfField       = 'Off'
+        TexStreaming       = 'Auto'
+        FrameRate          = 'Uncapped'
+        FrameGen           = 'Off'
+        DlssPreset         = 'Auto'
+        Dlss5              = 'Off'
+        DlssgSm86          = 'Off'
+        OptiScaler         = 'Off'
+        AntiLag            = 'Auto'
+        Window             = 'Borderless'
+        VSync              = 'Off'
+        AllowTearing       = 'On'
+        EvenPacing         = 'On'
+        HidePipelineBanner = 'Off'
+        WeatherFix         = 'Off'
+        TextureDetail      = $defTex
+        Controls           = 'Auto'
+        Prompts            = 'Auto'
+        RawMouseThread     = 'On'
+        Overlay            = 'On'
+        SkipIntro          = 'On'
+        AutoHygiene        = 'On'
+        HeapPassHelpers    = 'On'
+        KeepSrvLayout      = 'Off'
+        GuardMeshIndirect  = 'Off'
+        DisableEcoQos      = 'On'
+        SubrenderWorkers   = 'Auto'
+        RebarLockFree      = 'On'
+        WarmManifest       = 'On'
+        ECoreOffload       = 'On'
+        HeroScene          = '0'
+        AutoCycle          = 'On'
+        Extra              = ''
+        PublicMigrated     = '5'
     }
 }
 
@@ -515,7 +560,7 @@ function Load-Settings($hw, $Defaults) {
         $validKeys = @($LocalizedChoiceSpecs[$k] | ForEach-Object { $_.Key })
         if ($s[$k] -notin $validKeys) { $s[$k] = $Defaults[$k] }
     }
-    foreach ($flag in @('ArabicMod','EnableMods','Overlay','SkipIntro','AutoHygiene','AutoCycle')) {
+    foreach ($flag in @('ArabicMod','EnableMods','Overlay','SkipIntro','AutoHygiene','AutoCycle','VSync','AllowTearing','EvenPacing','HidePipelineBanner','WeatherFix','RawMouseThread','HeapPassHelpers','KeepSrvLayout','GuardMeshIndirect','DisableEcoQos','RebarLockFree','ECoreOffload')) {
         if ($s[$flag] -notin 'On','Off') { $s[$flag] = $Defaults[$flag] }
     }
     $scIdx = 0; [void][int]::TryParse([string]$s.HeroScene, [ref]$scIdx)
@@ -552,8 +597,58 @@ function Get-DirSizeMB([string]$path) {
 function Get-DetectedPreset($s) {
     if ($s.Dlss5 -ne 'Off' -or $s.DlssgSm86 -ne 'Off' -or $s.OptiScaler -ne 'Off') { return 'custom' }
     if ($s.FrameRate -eq 'Uncapped' -and $s.UpscaleQuality -eq 'Balanced (58%)' -and $s.RenderProfile -eq 'Smart RT + VRS' -and $s.FrameGen -eq 'Off') { return '1' }
+    if ($s.FrameRate -eq 'Uncapped' -and $s.UpscaleQuality -eq 'Performance (50%)' -and $s.RenderProfile -eq 'Fast RT + VRS' -and $s.FrameGen -eq 'Off') { return 'perf' }
     if ($s.FrameRate -eq 'Uncapped' -and $s.UpscaleQuality -eq 'Quality (67%)' -and $s.RenderProfile -eq 'Full RT + VRS' -and $s.FrameGen -ne 'Off') { return '2' }
     return 'custom'
+}
+
+# === VODKA-STYLE APPROXIMATE VRAM FIT ESTIMATOR (with 1-Click Trim-to-Fit) ===
+function Measure-VramFit($hw, $s) {
+    $totalGB  = if ($hw.VramExactGB -gt 0) { [double]$hw.VramExactGB } else { 12.0 }
+    $budgetGB = [math]::Round($totalGB * 0.88, 2)
+    $baseGB   = if ($s.Console -eq 'Series X') { 5.70 } else { 5.40 }
+    $resGB    = switch ($s.Resolution) {
+        '2160p' { 1.10 }
+        '1440p' { 0.50 }
+        '1080p' { 0.00 }
+        '936p'  { 0.00 }
+        '720p'  { 0.00 }
+        default { 0.35 }
+    }
+    $texGB    = switch ($s.TextureDetail) {
+        'Full'    { 0.65 }
+        'Default' { 0.35 }
+        'Medium'  { 0.10 }
+        default   { 0.00 }
+    }
+    $rtGB     = switch ($s.RenderProfile) {
+        'Full RT'       { 0.55 }
+        'Full RT + VRS' { 0.40 }
+        'Smart RT + VRS'{ 0.20 }
+        default         { 0.05 }
+    }
+    $fgGB     = if ($s.FrameGen -match '4x') { 0.75 } elseif ($s.FrameGen -match '3x') { 0.60 } elseif ($s.FrameGen -ne 'Off') { 0.45 } else { 0.0 }
+    $nrGB     = if ($s.Dlss5 -ne 'Off' -and $hw.Vendor -eq 'NVIDIA') { 0.80 } else { 0.0 }
+    $upGB     = switch ($s.UpscaleQuality) {
+        'Native (100%)'       { 0.45 }
+        'Ultra Quality (77%)' { 0.30 }
+        'Quality (67%)'       { 0.15 }
+        default               { 0.00 }
+    }
+    $extraGB  = [math]::Round($texGB + $rtGB + $fgGB + $nrGB + $upGB, 2)
+    $estGB    = [math]::Round($baseGB + $resGB + $extraGB, 2)
+    $verdict  = if ($estGB -ge $budgetGB) { 'over' } elseif (($estGB + 0.55) -ge $budgetGB) { 'tight' } else { 'fits' }
+    $canTrim  = ($verdict -eq 'over') -and ($s.Dlss5 -ne 'Off' -or $s.FrameGen -ne 'Off' -or $s.Console -eq 'Series X' -or $s.Resolution -eq '2160p' -or $s.TextureDetail -eq 'Full' -or $s.UpscaleQuality -in 'Native (100%)','Ultra Quality (77%)','Quality (67%)')
+    [pscustomobject]@{
+        TotalGB  = [math]::Round($totalGB, 1)
+        BudgetGB = $budgetGB
+        BaseGB   = $baseGB
+        ResGB    = $resGB
+        ExtraGB  = $extraGB
+        EstGB    = $estGB
+        Verdict  = $verdict
+        CanTrim  = $canTrim
+    }
 }
 
 # === BUILT-IN MOD MANAGER ENGINE ===
@@ -708,7 +803,7 @@ function Sync-PortWatchModsCatalog($existing) {
             $byRepo[$r.ToLower()] = $true; $added++
         }
         if ($added -gt 0) {
-            $payload = [ordered]@{ updated = (Get-Date -Format 'yyyy-MM-dd'); source = 'PortWatch VI Live Sync'; mods = @($merged) }
+            $payload = [ordered]@{ updated = (Get-Date -Format 'yyyy-MM-dd'); source = 'Community Live Sync'; mods = @($merged) }
             [IO.File]::WriteAllText($ModsCatPath, ($payload | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
         }
         return [pscustomobject]@{ Ok = $true; Added = $added; Mods = @($merged) }
@@ -735,11 +830,16 @@ function Get-Launch($hw, $s) {
     if ($s.EnableMods -eq 'Off') { $e.LARP_NO_MODS = '1' } else { $e.LARP_MODS_DIR = $ModsDir }
 
     $texVal = switch ($s.TextureDetail) { 'Full'{'full'} 'Medium'{'1 level down'} 'Low'{'2 levels down'} default{'default'} }
+    $texStr = switch ($s.TexStreaming) {
+        'Default' { 'default' }
+        'Low'     { 'low' }
+        default   { if ($hw.VramGB -ge 12 -or $hw.VramGB -eq 0) { 'default' } else { 'low' } }
+    }
     $sharpVal = if ($s.Sharpening -eq 'Off') { 'off' } else { $s.Sharpening }
 
     $game = [ordered]@{
         language = $uiLangCode; texture_detail = $texVal; texture_quality = 'default'
-        texture_streaming_quality = if ($hw.VramGB -ge 12 -or $hw.VramGB -eq 0) { 'default' } else { 'low' }
+        texture_streaming_quality = $texStr
         lod_scale = 'default'; grass_lod = 'default'; small_cull_threshold = 'default'; tree_tessellation_enabled = 'default'
         vehicle_hd_count = 'default'; vrs_enabled = 'off'; directional_shadow_quality = 'default'; reflection_quality = 'default'
         global_illumination_quality = 'default'; volumetrics_quality = 'default'; particle_quality = 'default'
@@ -762,7 +862,6 @@ function Get-Launch($hw, $s) {
 
     if ($s.RenderProfile -eq 'Full RT + VRS') {
         $game['vrs_enabled'] = 'on'
-        $e.LARP_NO_DOF = '1'
     } elseif ($s.RenderProfile -eq 'Smart RT + VRS') {
         $game['vrs_enabled'] = 'on'
         $game['volumetrics_quality'] = 'low'
@@ -770,7 +869,6 @@ function Get-Launch($hw, $s) {
         $game['rt_local_shadows'] = 'low'
         $game['shadow_soft_shadows'] = 'low'
         $game['rt_dynamic_shadows'] = 'off'
-        $e.LARP_NO_DOF = '1'
     } elseif ($s.RenderProfile -eq 'Fast RT + VRS') {
         $game['vrs_enabled'] = 'on'
         $game['volumetrics_quality'] = 'low'
@@ -782,18 +880,18 @@ function Get-Launch($hw, $s) {
         $game['shadow_grass_shadows'] = 'off'
         $game['shadow_particle_shadows'] = 'off'
         $game['ssro_sample_count'] = 'low'
-        $e.LARP_NO_DOF = '1'
     }
+    if ($s.DepthOfField -eq 'Off') { $e.LARP_NO_DOF = '1' }
 
     if ($s.Resolution -ne 'Game') {
         $e.LARP_RESOLUTION = switch ($s.Resolution) { '2160p'{'3840x2160'} '1440p'{'2560x1440'} '1080p'{'1920x1080'} '936p'{'1664x936'} '720p'{'1280x720'} default{'2560x1440'} }
     }
-    $modeVal  = switch ($s.UpscaleQuality) { 'Native (100%)'{'native'} 'Ultra Quality (77%)'{'ultra quality'} 'Quality (67%)'{'quality'} 'Balanced (58%)'{'balanced'} 'Performance (50%)'{'performance'} default{'balanced'} }
-    # Write live-editable display options via settings.ini so the F10 In-Game Hub can edit every one of them live!
+    $modeVal = switch ($s.UpscaleQuality) { 'Native (100%)'{'native'} 'Ultra Quality (77%)'{'ultra quality'} 'Quality (67%)'{'quality'} 'Balanced (58%)'{'balanced'} 'Performance (50%)'{'performance'} default{'balanced'} }
     $wantUp = if ($s.Upscaler -eq 'Auto (Best for GPU)') { Get-BestUpscaler $hw } else { $s.Upscaler }
     $upLabel = 'FSR 3.1'
     if ($wantUp -eq 'NVIDIA DLSS' -and $hw.Vendor -eq 'NVIDIA' -and $hw.DlssSrReady) {
-        $e.LARP_DLSS_PRESET = 'M'; $upLabel = 'DLSS'
+        $e.LARP_DLSS_PRESET = if ($s.DlssPreset -eq 'Auto') { 'M' } else { $s.DlssPreset }
+        $upLabel = 'DLSS'
         $game['upscaler'] = 'dlss'; $game['upscaler_mode'] = $modeVal
     } elseif ($wantUp -eq 'Intel XeSS 2 (AI)' -and $hw.XessSrReady) {
         $upLabel = 'XeSS 2'
@@ -836,7 +934,7 @@ function Get-Launch($hw, $s) {
     } else {
         $e.LARP_FSR_FG_PROXY = '0'; $e.LARP_PRESENT_QUEUE = '0'; $e.LARP_FSR_FG_ASYNC = '0'; $game['frame_generation'] = 'off'
     }
-    if ($fgPick -ne 'Off') { $e.LARP_EVEN_PACING = '1' }
+    $e.LARP_EVEN_PACING = if ($s.EvenPacing -eq 'Off' -and $fgPick -eq 'Off') { '0' } else { '1' }
 
     if ($hw.Vendor -eq 'NVIDIA' -and $s.Dlss5 -eq 'On (100%)') {
         $game['neural_rendering'] = 'on'; $game['neural_rendering_scale'] = '100%'
@@ -867,7 +965,7 @@ function Get-Launch($hw, $s) {
         }
     }
 
-    $antiLagActive = $false; $latPick = $s.AntiLag
+    $latPick = $s.AntiLag
     if ($latPick -eq 'Auto') {
         if ($hw.Vendor -eq 'NVIDIA' -and $fgPick -notlike 'XeSS*') { $latPick = 'NVIDIA Reflex' }
         elseif ($hw.Vendor -eq 'AMD' -and $fgPick -eq 'Off') { $latPick = 'AMD Anti-Lag 2' }
@@ -877,9 +975,14 @@ function Get-Launch($hw, $s) {
     if ($fgPick -like 'XeSS*') { $game['reflex'] = 'off' }
     elseif ($latPick -eq 'NVIDIA Reflex' -and $hw.Vendor -eq 'NVIDIA') { $game['reflex'] = 'on' }
     elseif ($latPick -eq 'NVIDIA Reflex Boost' -and $hw.Vendor -eq 'NVIDIA') { $game['reflex'] = 'boost' }
-    elseif ($latPick -eq 'AMD Anti-Lag 2' -and $fgPick -eq 'Off') { $game['antilag2'] = 'on'; $antiLagActive = $true }
+    elseif ($latPick -eq 'AMD Anti-Lag 2' -and $fgPick -eq 'Off') { $game['antilag2'] = 'on' }
 
     $e.LARP_DISPLAY_MODE = $s.Window.ToLower()
+    $e.LARP_VSYNC        = if ($s.VSync -eq 'On') { '1' } else { '0' }
+    $e.LARP_TEARING      = if ($s.AllowTearing -eq 'Off') { '0' } else { '1' }
+    if ($s.HidePipelineBanner -eq 'On') { $e.LARP_HIDE_PIPELINE_BANNER = '1' }
+    if ($s.WeatherFix -eq 'On') { $e.LARP_WEATHER_FIX = '1' }
+
     $e.LARP_CONTROLS = switch ($s.Controls) { 'Mouse & Keyboard'{'mnk'} 'Controller Only'{'pad'} default{'auto'} }
     $e.LARP_MNK = if ($s.Controls -eq 'Controller Only') { '0' } else { '1' }
     switch ($s.Prompts) { 'Keyboard'{$e.LARP_PROMPTS='keys'} 'PlayStation'{$e.LARP_PROMPTS='playstation'} 'Xbox'{$e.LARP_PROMPTS='xbox'} default{ if ($s.Controls -eq 'Mouse & Keyboard'){$e.LARP_PROMPTS='keys'} } }
@@ -887,16 +990,26 @@ function Get-Launch($hw, $s) {
     if ($hw.Gen -eq 'RDNA2') { $e.LARP_HEAP_FIRST_LANE = '1'; $e.LARP_MESH_COUNTS = 'exact' }
     if ($s.Overlay -eq 'On') { $e.LARP_PERF_OVERLAY = '1' }
 
+    # Core v1.3.0 Engine Settings (all runtime-only — zero cache rebuild!)
     $e.LARP_PIPELINE_HOLD = 'drawn'; $e.LARP_KEEP_DRAWN = '1'; $e.LARP_PIPELINE_WAIT_MS = '4'
-    $e.LARP_PIPELINE_BACKGROUND_THREADS = '1'; $e.LARP_DEFER_LISTS = '1'; $e.LARP_REBAR_LOCKFREE = '1'
-    $e.LARP_RECORD_PRIORITY = 'on'; $e.LARP_WINDOW_PRIORITY = '1'; $e.LARP_RAW_MOUSE_THREAD = '1'
+    $e.LARP_PIPELINE_BACKGROUND_THREADS = '1'; $e.LARP_DEFER_LISTS = '1'
+    $e.LARP_REBAR_LOCKFREE    = if ($s.RebarLockFree -eq 'Off') { '0' } else { '1' }
+    $e.LARP_WARM_MANIFEST     = switch ($s.WarmManifest) { 'Verify'{'verify'} 'Off'{'0'} default{'1'} }
+    $e.LARP_HEAP_PASS_HELPERS = if ($s.HeapPassHelpers -eq 'Off') { '0' } else { '1' }
+    if ($s.KeepSrvLayout -eq 'On') { $e.LARP_KEEP_SRV_LAYOUT = '1' }
+    if ($s.GuardMeshIndirect -eq 'On') { $e.LARP_GUARD_MESH_INDIRECT = '1' }
+    $e.LARP_DISABLE_ECOQOS    = if ($s.DisableEcoQos -eq 'Off') { '0' } else { '1' }
+    $e.LARP_RAW_MOUSE_THREAD  = if ($s.RawMouseThread -eq 'Off') { '0' } else { '1' }
+    $e.LARP_ECORE_OFFLOAD     = if ($s.ECoreOffload -eq 'Off') { '0' } else { '1' }
+    $e.LARP_RECORD_PRIORITY = 'on'; $e.LARP_WINDOW_PRIORITY = '1'
     $e.LARP_CATALOG_MMAP = '1'; $e.LARP_PIPELINE_IDLE_S = '0'; $e.LARP_HEAP_TRIM = '1'
     $e.LARP_ARENA_KEEP = '256'; $e.LARP_DENORMALS = 'flush'; $e.LARP_JOBPOOL_SCALE = '4'
     $e.LARP_OPT_FENCE_WAIT = '1'; $e.LARP_OPT_SKIP_UNTOUCHED_LISTS = '1'; $e.LARP_RESIDENCY_PRIORITY = '1'
     $e.LARP_RESIDENCY_ALIAS_POOL = '1'; $e.LARP_ALIAS_OVERLAP_LIMIT = '1'; $e.LARP_HDR_RT_32BIT = '1'
-    $e.LARP_BLAS_FAST_TRACE = '1'; $e.LARP_CORES = 'fast'; $e.LARP_ECORE_OFFLOAD = '1'
+    $e.LARP_BLAS_FAST_TRACE = '1'; $e.LARP_CORES = 'fast'
     $e.LARP_FG_FLICK_DEG = '14'; $e.LARP_TEXTURE_AT_CACHE = '1'; $e.LARP_SWAPCHAIN_MATCH_OUTPUT = '1'; $e.LARP_DSP_REVERB = '0'
-    if ($hw.Cores -ge 8) { $e.LARP_SUBRENDER_WORKERS = '5' }
+    if ($s.SubrenderWorkers -in '5','6','7','8') { $e.LARP_SUBRENDER_WORKERS = $s.SubrenderWorkers }
+    elseif ($hw.Cores -ge 8) { $e.LARP_SUBRENDER_WORKERS = '5' }
     if ($hw.RamGB -le 18 -and $hw.Threads -lt 12) { $e.LARP_PRELOAD_THREADS = 'medium' }
     if ($hw.VramGB -gt 0 -and $hw.VramGB -le 12) { $e.LARP_TEX_BLOCK_MB = '32' }
     if ($hw.VramGB -gt 0 -and $hw.VramGB -lt 12) { $e.LARP_LOAD_RESET = '0' }
@@ -909,23 +1022,21 @@ function Get-Launch($hw, $s) {
     elseif ($hw.VramGB -gt 8 -and $hw.VramGB -le 10) { $cmd += @('--stream-budget', '3200') }
 
     $resAr = switch ($s.Resolution) { '2160p'{'دقة فائقة جداً'} '1440p'{'دقة فائقة'} '1080p'{'دقة عالية'} '936p'{'دقة متوسطة'} '720p'{'دقة خفيفة'} default{'دقة اللعبة'} }
-    $rtAr  = switch ($s.RenderProfile) { 'Smart RT + VRS'{'تتبع أشعة ذكي + تظليل متغير'} 'Full RT + VRS'{'تتبع أشعة كامل + تظليل متغير'} 'Fast RT + VRS'{'أداء فائق + تظليل متغير'} default{'تتبع أشعة كامل'} }
+    $rtAr  = switch ($s.RenderProfile) { 'Smart RT + VRS'{'تتبع أشعة ذكي'} 'Full RT + VRS'{'تتبع أشعة كامل'} 'Fast RT + VRS'{'أداء فائق'} default{'تتبع أشعة أصلي'} }
     $rtEn  = switch ($s.RenderProfile) { 'Smart RT + VRS'{'Smart RT + VRS'} 'Full RT + VRS'{'Full RT + VRS'} 'Fast RT + VRS'{'Fast RT + VRS'} default{'Full RT'} }
     $fgAr  = if ($fgPick -ne 'Off') { ' · مضاعفة الإطارات' } else { '' }
     $nrAr  = if ($s.Dlss5 -ne 'Off') { ' · تصيير عصبي' } else { '' }
-    $exAr  = $(if ($s.DlssgSm86 -eq 'On') { ' · مضاعفة 20 و30' } else { '' }) + $(if ($s.OptiScaler -eq 'On') { ' · جسر الرسوميات' } else { '' })
     $fpsAr = if ($s.FrameRate -eq 'Uncapped') { 'إطارات مفتوحة' } else { "$($s.FrameRate) إطاراً" }
     $arAr  = if ($arabicActive) { ' · تعريب مفعّل' } else { '' }
     $fgEn  = if ($fgPick -ne 'Off') { " + $fgPick" } else { '' }
     $nrEn  = if ($s.Dlss5 -ne 'Off') { ' + DLSS 5' } else { '' }
-    $exEn  = $(if ($s.DlssgSm86 -eq 'On') { ' + dlssg_sm86' } else { '' }) + $(if ($s.OptiScaler -eq 'On') { ' + OptiScaler' } else { '' })
     $fpsEn = if ($s.FrameRate -eq 'Uncapped') { 'Uncapped FPS' } else { "$($s.FrameRate) FPS" }
     $arEn  = if ($arabicActive) { ' · Arabic' } else { '' }
 
     [pscustomobject]@{
         Env = $e; Cmd = $cmd; Game = $game; ArabicActive = $arabicActive
-        SummaryAr = "$resAr · $rtAr$fgAr$nrAr$exAr · $fpsAr$arAr"
-        SummaryEn = "$($s.Resolution) · $upLabel$fgEn$nrEn$exEn · $rtEn · $fpsEn$arEn"
+        SummaryAr = "$resAr · $rtAr$fgAr$nrAr · $fpsAr$arAr"
+        SummaryEn = "$($s.Resolution) · $upLabel$fgEn$nrEn · $rtEn · $fpsEn$arEn"
     }
 }
 
@@ -1052,7 +1163,7 @@ function Start-Game($s, $hw) {
         if ((Show-Msg $dxrMsg 'YesNo' 'Warning' $isAr) -ne 'Yes') { return }
     }
     if (-not $s.GameDir -or -not (Set-Title $s.GameDir) -or -not (Test-Path -LiteralPath (Join-Path $s.GameDir $script:GameExeName))) {
-        Show-Msg $(if ($isAr) { 'يرجى تحديد مجلد ملفات اللعبة أولاً.' } else { 'Please select your GTA VI folder (containing MicrosoftGame.Config) first.' }) 'OK' 'Warning' $isAr | Out-Null; return
+        Show-Msg $(if ($isAr) { 'يرجى تحديد مجلد ملفات اللعبة أولاً.' } else { 'Please select your game folder (containing MicrosoftGame.Config) first.' }) 'OK' 'Warning' $isAr | Out-Null; return
     }
     $running = @(Get-Process vicecore -ErrorAction SilentlyContinue)
     if ($running) {
@@ -1106,11 +1217,19 @@ try {
 
     if ($NoGui) { Start-Game $s $hw; exit 0 }
 
+# === VODKA SHELL ARCHITECTURE ON VICECORE SUNSET-GOLD / PLUM-OBSIDIAN PALETTE ===
+# Tokens:
+#   Frame (darkest)  : #0B0811 (titlebar 32px, rail 212px, footer 72px)
+#   Page (lighter)   : #140F1D (inset rounded workspace)
+#   Card / Raise     : #1C1528 (filled borderless controls, 8px radius)
+#   Raise Hover      : #261D36
+#   Line Hairline    : #18FFFFFF
+#   ViceCore Accent  : ViceSunset (#EE4F84 -> #FA7B72 -> #FFB168), Accent Text #140A12
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="ViceCore"
-        Width="1120" Height="740" MinWidth="1040" MinHeight="700"
+        Width="1080" Height="720" MinWidth="1040" MinHeight="690"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanMinimize"
@@ -1118,96 +1237,210 @@ try {
         TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType">
   <Window.Resources>
-    <!-- AUTHENTIC GTA VI OFFICIAL SERIES PALETTE ONLY: Vice Sunset Rose -> Warm Peach Gold + Deep Plum-Obsidian Glass -->
     <LinearGradientBrush x:Key="ViceSunset" StartPoint="0,0" EndPoint="1,0">
       <GradientStop Color="#EE4F84" Offset="0.00"/>
       <GradientStop Color="#FA7B72" Offset="0.52"/>
       <GradientStop Color="#FFB168" Offset="1.00"/>
     </LinearGradientBrush>
-    <LinearGradientBrush x:Key="ViceSunsetBorder" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#F05689" Offset="0.00"/>
-      <GradientStop Color="#FFAE68" Offset="1.00"/>
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="GlassRim" StartPoint="0,0" EndPoint="0,1">
-      <GradientStop Color="#38FFFFFF" Offset="0.0"/>
-      <GradientStop Color="#14FFFFFF" Offset="1.0"/>
+    <LinearGradientBrush x:Key="ViceSunsetSoft" StartPoint="0,0" EndPoint="1,0">
+      <GradientStop Color="#28EE4F84" Offset="0.00"/>
+      <GradientStop Color="#22FFB168" Offset="1.00"/>
     </LinearGradientBrush>
 
+    <!-- Titlebar Window Buttons (VODKA flat hover) -->
     <Style x:Key="WinBtn" TargetType="Button">
-      <Setter Property="Width" Value="30"/><Setter Property="Height" Value="28"/>
-      <Setter Property="Background" Value="#66160E1E"/><Setter Property="Foreground" Value="#F3E9EE"/>
-      <Setter Property="BorderBrush" Value="#2EFFFFFF"/><Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="FontSize" Value="11"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Width" Value="42"/><Setter Property="Height" Value="32"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#9A8CA4"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
+            <Border x:Name="b" Background="{TemplateBinding Background}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#AA2C182D"/><Setter TargetName="b" Property="BorderBrush" Value="#F05689"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1C1528"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="WinCloseBtn" TargetType="Button" BasedOn="{StaticResource WinBtn}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#CC3B4A"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
-    <Style x:Key="GlassBtn" TargetType="Button">
-      <Setter Property="Background" Value="#7A181020"/><Setter Property="Foreground" Value="#F7EFEA"/>
-      <Setter Property="BorderBrush" Value="#2CFFFFFF"/><Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="12,5"/><Setter Property="FontSize" Value="11.2"/><Setter Property="FontWeight" Value="SemiBold"/>
+    <!-- VODKA Filled Borderless Button (8px radius, no outlines) -->
+    <Style x:Key="VodkaBtn" TargetType="Button">
+      <Setter Property="Height" Value="33"/><Setter Property="Padding" Value="13,0"/>
+      <Setter Property="Background" Value="#21192E"/><Setter Property="Foreground" Value="#F3EAEF"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="9" Padding="{TemplateBinding Padding}">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#B42A172B"/><Setter TargetName="b" Property="BorderBrush" Value="#F05689"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#2D223F"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.86"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
-    <Style x:Key="SunsetBtn" TargetType="Button" BasedOn="{StaticResource GlassBtn}">
-      <Setter Property="Background" Value="#AA311526"/><Setter Property="Foreground" Value="#FFD8C2"/>
-      <Setter Property="BorderBrush" Value="#E86588"/>
+    <Style x:Key="AccentBtn" TargetType="Button" BasedOn="{StaticResource VodkaBtn}">
+      <Setter Property="Background" Value="{StaticResource ViceSunset}"/>
+      <Setter Property="Foreground" Value="#140A12"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.92"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.80"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
 
-    <Style x:Key="NavTabBtn" TargetType="Button">
-      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#D6C8D2"/>
-      <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="16,6"/><Setter Property="FontSize" Value="12.2"/><Setter Property="FontWeight" Value="Bold"/>
+    <Style x:Key="GhostLinkBtn" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#FFB168"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="8,4"/>
+      <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#221930"/><Setter Property="Foreground" Value="#FFD4A3"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- VODKA Sidebar Rail Nav Item (42px tall, filled active state, no border) -->
+    <Style x:Key="RailNavBtn" TargetType="Button">
+      <Setter Property="Height" Value="42"/><Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#A99BB3"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="13.5"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0,0,0,3"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#171122"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- VODKA Segmented Control Button (filled, 6px inner radius) -->
+    <Style x:Key="SegBtn" TargetType="Button">
+      <Setter Property="Height" Value="30"/><Setter Property="Padding" Value="11,0"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#B5A6BF"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="11.8"/><Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="tb" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tb" Property="Background" Value="#55FFFFFF"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
 
+    <!-- VODKA Fact Pill Button -->
+    <Style x:Key="FactPillBtn" TargetType="Button">
+      <Setter Property="Height" Value="29"/><Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Background" Value="#1C1528"/><Setter Property="Foreground" Value="#DDD1E3"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="11.6"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,7,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#291F3A"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Slide Pill Button on Hero Banner -->
     <Style x:Key="SlidePillBtn" TargetType="Button">
-      <Setter Property="Background" Value="#7A130D1B"/><Setter Property="Foreground" Value="#E5D9E1"/>
-      <Setter Property="BorderBrush" Value="#28FFFFFF"/><Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="10,4"/><Setter Property="FontSize" Value="10.6"/><Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="#990E0A16"/><Setter Property="Foreground" Value="#E6DAE8"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="8,3"/>
+      <Setter Property="FontSize" Value="10.4"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="sb" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+            <Border x:Name="sb" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="sb" Property="Background" Value="#BB2B172B"/><Setter TargetName="sb" Property="BorderBrush" Value="#FFAE68"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="sb" Property="Background" Value="#CC2A1830"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Modern Pill Toggle Switch (CheckBox) -->
+    <Style x:Key="ToggleSwitch" TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="#F3EAEF"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Border x:Name="track" Width="42" Height="23" CornerRadius="11.5" Background="#2A203B" VerticalAlignment="Center">
+                <Ellipse x:Name="knob" Width="17" Height="17" Fill="#AFA1BA" HorizontalAlignment="Left" Margin="3,0,3,0"/>
+              </Border>
+              <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="track" Property="Background" Value="{StaticResource ViceSunset}"/>
+                <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="knob" Property="Fill" Value="#140A12"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -1215,38 +1448,20 @@ try {
     </Style>
 
     <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#F5ECE6"/><Setter Property="FontSize" Value="11.4"/><Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#EFE5F3"/><Setter Property="FontSize" Value="11.8"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>
     </Style>
 
-    <Style TargetType="ListBoxItem">
-      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#F5ECE6"/>
-      <Setter Property="Padding" Value="11,8"/><Setter Property="Margin" Value="0,0,0,6"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ListBoxItem">
-            <Border x:Name="bd" Background="#86140D1C" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="10" Padding="{TemplateBinding Padding}">
-              <ContentPresenter/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="#99F05689"/><Setter TargetName="bd" Property="Background" Value="#B4231428"/></Trigger>
-              <Trigger Property="IsSelected" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="#F05689"/><Setter TargetName="bd" Property="Background" Value="#CC2C152B"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
+    <!-- VODKA Borderless Filled ComboBox (8px radius) -->
     <Style TargetType="ComboBoxItem">
-      <Setter Property="Background" Value="#160E1E"/><Setter Property="Foreground" Value="#F5ECE6"/>
-      <Setter Property="Padding" Value="10,6"/><Setter Property="FontSize" Value="11.2"/>
+      <Setter Property="Background" Value="#161020"/><Setter Property="Foreground" Value="#F4ECF5"/>
+      <Setter Property="Padding" Value="11,7"/><Setter Property="FontSize" Value="11.8"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ComboBoxItem">
             <Border x:Name="bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="bd" Property="Background" Value="#351930"/><Setter Property="Foreground" Value="#FFCCA0"/></Trigger>
-              <Trigger Property="IsSelected" Value="True"><Setter TargetName="bd" Property="Background" Value="#421C36"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="bd" Property="Background" Value="#2D1D38"/><Setter Property="Foreground" Value="#FFD2A4"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="bd" Property="Background" Value="#382040"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -1254,9 +1469,9 @@ try {
     </Style>
 
     <Style TargetType="ComboBox">
-      <Setter Property="Height" Value="31"/><Setter Property="FontSize" Value="11.2"/>
-      <Setter Property="Foreground" Value="#F7EFEA"/><Setter Property="Background" Value="#9A140D1C"/>
-      <Setter Property="BorderBrush" Value="#2AFFFFFF"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Height" Value="32"/><Setter Property="FontSize" Value="11.8"/>
+      <Setter Property="Foreground" Value="#F5EDF7"/><Setter Property="Background" Value="#21192E"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ComboBox">
@@ -1264,23 +1479,58 @@ try {
               <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                 <ToggleButton.Template>
                   <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="bd" Background="#9A140D1C" BorderBrush="#2AFFFFFF" BorderThickness="1" CornerRadius="9">
+                    <Border x:Name="bd" Background="#21192E" CornerRadius="8">
                       <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
-                        <Path Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0 0 L 4 4 L 8 0 Z" Fill="#FFAE68"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/></Grid.ColumnDefinitions>
+                        <Path Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0 0 L 4 4 L 8 0 Z" Fill="#FFB168"/>
                       </Grid>
                     </Border>
-                    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="#F05689"/></Trigger></ControlTemplate.Triggers>
+                    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#2C213D"/></Trigger></ControlTemplate.Triggers>
                   </ControlTemplate>
                 </ToggleButton.Template>
               </ToggleButton>
-              <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="10,0,24,0" VerticalAlignment="Center"/>
+              <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="10,0,26,0" VerticalAlignment="Center"/>
               <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-                <Border Background="#F2140D1C" BorderBrush="#F05689" BorderThickness="1" CornerRadius="9" Margin="0,3,0,0" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="260">
+                <Border Background="#161020" BorderBrush="#44EE4F84" BorderThickness="1" CornerRadius="8" Margin="0,3,0,0" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="250">
                   <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel IsItemsHost="True"/></ScrollViewer>
                 </Border>
               </Popup>
             </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Filled Borderless TextBox -->
+    <Style x:Key="VodkaInput" TargetType="TextBox">
+      <Setter Property="Height" Value="32"/><Setter Property="Background" Value="#0E0A16"/>
+      <Setter Property="Foreground" Value="#F5EDF7"/><Setter Property="CaretBrush" Value="#FFB168"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="10,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="11.6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType="ListBoxItem">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#F5EDF7"/>
+      <Setter Property="Padding" Value="11,8"/><Setter Property="Margin" Value="0,0,0,5"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="bd" Background="#1C1528" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#271D37"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="bd" Property="Background" Value="#341D38"/><Setter TargetName="bd" Property="BorderBrush" Value="#EE4F84"/><Setter TargetName="bd" Property="BorderThickness" Value="1"/></Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -1291,14 +1541,14 @@ try {
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ScrollBar">
-            <Border Background="#44100A16" CornerRadius="4" Margin="2,0,0,0">
+            <Border Background="Transparent" Margin="1,0,0,0">
               <Track x:Name="PART_Track" IsDirectionReversed="True">
                 <Track.Thumb>
                   <Thumb Cursor="Hand">
                     <Thumb.Template>
                       <ControlTemplate TargetType="Thumb">
-                        <Border x:Name="tb" Background="#66F05689" CornerRadius="3.5"/>
-                        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tb" Property="Background" Value="#FFAE68"/></Trigger></ControlTemplate.Triggers>
+                        <Border x:Name="tb" Background="#44FFFFFF" CornerRadius="3.5"/>
+                        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tb" Property="Background" Value="#AAFFB168"/></Trigger></ControlTemplate.Triggers>
                       </ControlTemplate>
                     </Thumb.Template>
                   </Thumb>
@@ -1311,505 +1561,844 @@ try {
     </Style>
   </Window.Resources>
 
-  <!-- OUTER ROUNDED SHELL WITH TRUE GEOMETRY-CLIPPED FULL-BLEED LIVE ARTWORK + REAL FROSTED GLASS -->
-  <Border x:Name="RootShell" Background="#0D0912" BorderBrush="#44FFFFFF" BorderThickness="1.2" CornerRadius="18">
+  <!-- DARKEST OBSIDIAN OUTER FRAME (EXACT VODKA SHELL) -->
+  <Border x:Name="RootShell" Background="#0B0811" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="12">
     <Grid x:Name="RootClipHost">
-      <!-- LAYER 0: FULL-BLEED EDGE-TO-EDGE OFFICIAL GTA VI AUTO-CROSSFADE CANVAS (NEVER LEAVES FRAME, NEVER DISAPPEARS!) -->
-      <Border CornerRadius="17" ClipToBounds="True" IsHitTestVisible="False">
-        <Grid x:Name="FullArtStage" FlowDirection="LeftToRight" Background="#0D0912">
-          <Image x:Name="ImgSlideA" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Top"
-                 RenderOptions.BitmapScalingMode="HighQuality" RenderTransformOrigin="0.5,0.20" Opacity="1">
-            <Image.RenderTransform>
-              <ScaleTransform x:Name="ScaleA" ScaleX="1.00" ScaleY="1.00"/>
-            </Image.RenderTransform>
-          </Image>
-          <Image x:Name="ImgSlideB" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Top"
-                 RenderOptions.BitmapScalingMode="HighQuality" RenderTransformOrigin="0.5,0.20" Opacity="0">
-            <Image.RenderTransform>
-              <ScaleTransform x:Name="ScaleB" ScaleX="1.00" ScaleY="1.00"/>
-            </Image.RenderTransform>
-          </Image>
-        </Grid>
-      </Border>
-
-      <!-- LAYER 1: HARDWARE-CACHED FROSTED GLASS OVERLAY (ZERO RE-BLUR STUTTER IN SETTINGS/MODS!) -->
-      <Border x:Name="FrostedBackdrop" CornerRadius="17" ClipToBounds="True" IsHitTestVisible="False" CacheMode="BitmapCache">
-        <Border.OpacityMask>
-          <LinearGradientBrush x:Name="FrostMask" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#22FFFFFF" Offset="0.00"/>
-            <GradientStop Color="#00FFFFFF" Offset="0.12"/>
-            <GradientStop Color="#00FFFFFF" Offset="0.46"/>
-            <GradientStop Color="#EEFFFFFF" Offset="0.58"/>
-            <GradientStop Color="#FFFFFFFF" Offset="1.00"/>
-          </LinearGradientBrush>
-        </Border.OpacityMask>
-        <Rectangle>
-          <Rectangle.Fill>
-            <VisualBrush Visual="{Binding ElementName=FullArtStage}" Stretch="None" AlignmentX="Left" AlignmentY="Top"/>
-          </Rectangle.Fill>
-          <Rectangle.Effect>
-            <BlurEffect x:Name="FrostBlur" Radius="24" RenderingBias="Performance"/>
-          </Rectangle.Effect>
-        </Rectangle>
-      </Border>
-
-      <!-- LAYER 2: RESTRAINED CINEMATIC VIGNETTE FOR CRISP LEGIBILITY (WARM VICE PLUM-OBSIDIAN ONLY) -->
-      <Border x:Name="ShadeOverlay" CornerRadius="17" IsHitTestVisible="False">
-        <Border.Background>
-          <LinearGradientBrush x:Name="ShadeBrush" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#660E0914" Offset="0.00"/>
-            <GradientStop Color="#080E0914" Offset="0.16"/>
-            <GradientStop Color="#000E0914" Offset="0.40"/>
-            <GradientStop Color="#9A0E0914" Offset="0.56"/>
-            <GradientStop Color="#D40E0914" Offset="0.76"/>
-            <GradientStop Color="#E80C0811" Offset="1.00"/>
-          </LinearGradientBrush>
-        </Border.Background>
-      </Border>
-
-      <!-- LAYER 3: INTERACTIVE FLOATING FROSTED GLASS INTERFACE -->
       <Grid x:Name="MainGrid">
         <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="32"/>
           <RowDefinition Height="*"/>
+          <RowDefinition Height="72"/>
         </Grid.RowDefinitions>
 
-        <!-- FLOATING FROSTED TOP CAPSULE BAR -->
-        <Border x:Name="DragBar" Grid.Row="0" Background="#8C130C1A" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="14" Margin="16,12,16,0" Padding="14,7">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
+        <!-- ROW 0: MINIMAL 32PX TITLEBAR -->
+        <Grid x:Name="DragBar" Grid.Row="0" Background="#0B0811">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <ComboBox x:Name="CbUiLanguage" Width="108" Height="24" FontSize="10.8" Margin="0,0,8,0"/>
+            <Button x:Name="BtnMin"   Content="—" Style="{StaticResource WinBtn}"/>
+            <Button x:Name="BtnClose" Content="✕" Style="{StaticResource WinCloseBtn}"/>
+          </StackPanel>
+        </Grid>
 
-            <!-- Official GTA VI Emblem + Pure Brand + Top Tabs (HOME | MODS RIGHT NEXT TO HOME | SETTINGS) -->
-            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-              <Border Width="32" Height="32" CornerRadius="8" BorderBrush="#66FFAE68" BorderThickness="1" Background="#160E1E" Margin="0,0,10,0">
-                <Grid x:Name="TopIconClip">
-                  <Image x:Name="ImgTopIcon" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
-                </Grid>
-              </Border>
-              <TextBlock x:Name="TxtBrand" Text="فايس كور" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="16" FontWeight="Black" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="0,0,16,0"/>
+        <!-- ROW 1: 212PX RAIL + INSET LIGHTER CONTENT PAGE -->
+        <Grid Grid.Row="1">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="212"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
 
-              <Border Background="#660E0914" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="11" Padding="4,3" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                  <Button x:Name="BtnTabHome"     Content="الرئيسية"     Style="{StaticResource NavTabBtn}" Margin="0,0,4,0"/>
-                  <Button x:Name="BtnTabMods"     Content="المودات (30)" Style="{StaticResource NavTabBtn}" Margin="0,0,4,0"/>
-                  <Button x:Name="BtnTabSettings" Content="الإعدادات"    Style="{StaticResource NavTabBtn}"/>
-                </StackPanel>
-              </Border>
-            </StackPanel>
-
-            <!-- Desktop Shortcut + Language Switcher + Window Controls -->
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-              <Button x:Name="BtnTopShortcut" Content="+ اختصار سطح المكتب" Style="{StaticResource SunsetBtn}" Padding="11,4.5" FontSize="10.8" Margin="0,0,8,0"/>
-              <ComboBox x:Name="CbUiLanguage" Width="106" Height="28" FontSize="11" Margin="0,0,8,0"/>
-              <Button x:Name="BtnMin"   Content="—" Style="{StaticResource WinBtn}" Margin="0,0,5,0"/>
-              <Button x:Name="BtnClose" Content="✕" Style="{StaticResource WinBtn}"/>
-            </StackPanel>
-          </Grid>
-        </Border>
-
-        <!-- BODY AREA -->
-        <Grid Grid.Row="1" Margin="18,10,18,16">
-
-          <!-- ================= VIEW 1: FULL-BLEED CINEMATIC HOME ================= -->
-          <Grid x:Name="ViewHome" Visibility="Visible">
+          <!-- LEFT RAIL (MIRRORS TO RIGHT IN ARABIC RTL) -->
+          <Grid Grid.Column="0" Background="#0B0811" Margin="12,4,12,12">
             <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="10"/>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="10"/>
               <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- OPEN HERO STAGE (100% UNOBSTRUCTED REAL ROCKSTAR ARTWORK + FLOATING LOGO + AUTO-CAROUSEL BAR) -->
-            <Grid Grid.Row="0" Margin="4,4,4,10">
+            <!-- VODKA ITALIC WORDMARK + SUNSET ACCENT BADGE (ONLY SLANTED ELEMENT) -->
+            <StackPanel Grid.Row="0" Margin="6,2,6,22">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="26" Height="26" CornerRadius="6" Background="#1C1528" Margin="0,0,8,0">
+                  <Grid x:Name="TopIconClip">
+                    <Image x:Name="ImgTopIcon" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                  </Grid>
+                </Border>
+                <TextBlock x:Name="TxtBrand" Text="VICECORE" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="24" FontWeight="Black" FontStyle="Italic" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+              </StackPanel>
+              <Border HorizontalAlignment="Left" Background="{StaticResource ViceSunset}" CornerRadius="4" Padding="7,2" Margin="0,7,0,0">
+                <TextBlock x:Name="TxtVersionPill" Text="v1.3.0" FontSize="10" FontWeight="Black" Foreground="#140A12"/>
+              </Border>
+            </StackPanel>
+
+            <!-- VERTICAL RAIL NAVIGATION -->
+            <StackPanel Grid.Row="1">
+              <Button x:Name="BtnNavPlay" Style="{StaticResource RailNavBtn}">
+                <Grid>
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="▶" FontSize="11.5" Foreground="#FFB168" Width="22" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LblNavPlay" Text="Play" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="BtnNavSettings" Style="{StaticResource RailNavBtn}">
+                <Grid>
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="⚙" FontSize="13.5" Foreground="#A99BB3" Width="22" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LblNavSettings" Text="Settings" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="BtnNavMods" Style="{StaticResource RailNavBtn}">
+                <Grid>
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="❖" FontSize="13" Foreground="#A99BB3" Width="22" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LblNavMods" Text="Mods" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="{StaticResource ViceSunset}" CornerRadius="9" Padding="7,1">
+                    <TextBlock x:Name="TxtNavModsPill" Text="75" FontSize="10.2" FontWeight="Black" Foreground="#140A12"/>
+                  </Border>
+                </Grid>
+              </Button>
+              <Button x:Name="BtnNavSystem" Style="{StaticResource RailNavBtn}">
+                <Grid>
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="◈" FontSize="13" Foreground="#A99BB3" Width="22" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LblNavSystem" Text="System" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+            </StackPanel>
+
+            <!-- RAIL FOOTER CARDS (SHORTCUT + PC STATUS, LIKE VODKA'S BOTTOM RAIL CARDS) -->
+            <StackPanel Grid.Row="2">
+              <Button x:Name="BtnRailShortcut" Style="{StaticResource VodkaBtn}" Height="38" Background="#231428" HorizontalContentAlignment="Stretch" Padding="11,0" Margin="0,0,0,7">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Text="✦" FontSize="12" Foreground="#FFB168" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="LblRailShortcut" Text="Desktop Shortcut" FontSize="11.6" FontWeight="Bold" Foreground="#FFE0C6" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+              <Border x:Name="CardRailPc" Background="#171122" CornerRadius="8" Padding="11,9" Cursor="Hand">
+                <StackPanel>
+                  <Grid>
+                    <TextBlock x:Name="TxtRailGpu" Text="RX 6700 XT" FontSize="11.6" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtRailScore" HorizontalAlignment="Right" Text="79%" FontSize="11" FontWeight="Black" Foreground="#FFB168"/>
+                  </Grid>
+                  <TextBlock x:Name="TxtRailSub" Text="12 GB · Ready" FontSize="10.5" Foreground="#A99BB3" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Grid>
+
+          <!-- INSET SLIGHTLY LIGHTER ROUNDED CONTENT PAGE -->
+          <Border x:Name="ContentPageBorder" Grid.Column="1" Background="#140F1D" BorderBrush="#1CFFFFFF" BorderThickness="1,1,0,0" CornerRadius="12,0,0,0">
+            <Grid Margin="24,13,24,10">
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
               </Grid.RowDefinitions>
 
-              <!-- Floating Official Logo & Frosted Readiness Pill -->
-              <Grid Grid.Row="0">
-                <Image x:Name="ImgHeroLogo" Height="64" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False">
-                  <Image.Effect>
-                    <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="2" Opacity="0.85"/>
-                  </Image.Effect>
-                </Image>
-                <Border x:Name="BadgePcScore" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#88140D1C" BorderBrush="#44FFAE68" BorderThickness="1" CornerRadius="10" Padding="12,5">
-                  <TextBlock x:Name="TxtPcScore" Text="" FontSize="11" FontWeight="Bold" Foreground="#FFE0C6"/>
-                </Border>
-              </Grid>
-
-              <!-- Bottom Rim of Open Artwork: Scene Title + Sleek Frosted Auto-Carousel Dock -->
-              <Grid Grid.Row="2">
+              <!-- BIG PAGE TITLE + SUBTITLE -->
+              <Grid Grid.Row="0" Margin="0,0,0,9">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0" VerticalAlignment="Bottom">
-                  <TextBlock x:Name="TxtHeroTitle" Text="" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="26" FontWeight="Black" Foreground="#FFFFFF">
-                    <TextBlock.Effect>
-                      <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="2" Opacity="0.95"/>
-                    </TextBlock.Effect>
-                  </TextBlock>
-                  <TextBlock x:Name="TxtHeroSub" Text="" FontSize="11.6" FontWeight="SemiBold" Foreground="#FFD8BA" Margin="0,2,0,0">
-                    <TextBlock.Effect>
-                      <DropShadowEffect Color="#000000" BlurRadius="10" ShadowDepth="1" Opacity="0.9"/>
-                    </TextBlock.Effect>
-                  </TextBlock>
+                <StackPanel Grid.Column="0">
+                  <TextBlock x:Name="TxtPageTitle" Text="Ready to play" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="23" FontWeight="ExtraBold" Foreground="#FFFFFF"/>
+                  <TextBlock x:Name="TxtPageSub" Text="" FontSize="11.8" Foreground="#A99BB3" Margin="0,2,0,0"/>
                 </StackPanel>
-
-                <!-- Frosted Auto-Carousel Controls + Animated Progress Bar -->
-                <Border Grid.Column="1" FlowDirection="LeftToRight" VerticalAlignment="Bottom" Background="#92130C1A" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="12" Padding="7,6" Margin="14,0,0,0">
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                      <Button x:Name="BtnScenePrev" Content="◀" Style="{StaticResource SlidePillBtn}" Width="26" Height="25" Padding="0" Margin="0,0,4,0"/>
-                      <StackPanel x:Name="ScenePillsHost" Orientation="Horizontal"/>
-                      <Button x:Name="BtnSceneNext" Content="▶" Style="{StaticResource SlidePillBtn}" Width="26" Height="25" Padding="0" Margin="4,0,4,0"/>
-                      <Button x:Name="BtnAutoToggle" Content="❚❚" Style="{StaticResource SlidePillBtn}" Width="28" Height="25" Padding="0" FontSize="9.5"/>
-                    </StackPanel>
-                    <!-- Smooth Auto-Advance Sunset Progress Track -->
-                    <Border Background="#26FFFFFF" Height="2.5" CornerRadius="1.5" Margin="2,6,2,0" ClipToBounds="True">
-                      <Border x:Name="AutoProgressBar" HorizontalAlignment="Left" Width="0" Background="{StaticResource ViceSunset}" CornerRadius="1.5"/>
-                    </Border>
-                  </StackPanel>
-                </Border>
+                <Button x:Name="BtnPageAction" Grid.Column="1" Content="" Style="{StaticResource VodkaBtn}" VerticalAlignment="Center" Visibility="Collapsed"/>
               </Grid>
-            </Grid>
 
-            <!-- FROSTED GLASS GAME FOLDER BAR -->
-            <Border x:Name="CardGameFolder" Grid.Row="1" Background="#96150E1D" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="13" Padding="14,8">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                  <Ellipse x:Name="DotReady" Width="9" Height="9" Fill="#FFAE68" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                  <TextBlock x:Name="LblGameFolder" Text="مجلد اللعبة:" FontSize="11.6" FontWeight="Bold" Foreground="#FFF6F0" VerticalAlignment="Center"/>
-                </StackPanel>
-                <TextBox x:Name="TxtGameDir" Grid.Column="1" FlowDirection="LeftToRight" Height="30" Background="#880B0710" Foreground="#F5ECE6" BorderBrush="#28FFFFFF" Padding="9,5" VerticalContentAlignment="Center" FontSize="11" Margin="0,0,10,0"/>
-                <Button x:Name="BtnBrowse" Grid.Column="2" Content="اختر المجلد..." Style="{StaticResource SunsetBtn}" Height="30" Padding="15,0" FontSize="11.2"/>
-              </Grid>
-            </Border>
-
-            <!-- 3 FROSTED GLASS PLAY MODE CARDS (DISCIPLINED GTA VI PALETTE ONLY!) -->
-            <Grid Grid.Row="3">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/><ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="*"/><ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="*"/>
-              </Grid.ColumnDefinitions>
-
-              <Border x:Name="CardPreset1" Grid.Column="0" Background="#B0241223" BorderBrush="{StaticResource ViceSunsetBorder}" BorderThickness="1.8" CornerRadius="14" Padding="15,12" Cursor="Hand">
-                <StackPanel>
-                  <Grid Margin="0,0,0,5">
-                    <Border HorizontalAlignment="Left" Background="#44F05689" BorderBrush="#88FFAE68" BorderThickness="1" CornerRadius="6" Padding="8,2">
-                      <TextBlock x:Name="P1Tag" Text="" FontSize="9.8" FontWeight="Bold" Foreground="#FFE1C8"/>
-                    </Border>
-                    <TextBlock x:Name="P1Check" HorizontalAlignment="Right" VerticalAlignment="Center" Text="" FontSize="10.2" FontWeight="Bold" Foreground="#FFAE68"/>
-                  </Grid>
-                  <TextBlock x:Name="P1Title" Text="" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF"/>
-                  <TextBlock x:Name="P1Spec" Text="" FontSize="10.5" FontWeight="SemiBold" Foreground="#FFBE88" Margin="0,3,0,4" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock x:Name="P1Desc" Text="" FontSize="10.6" Foreground="#DDD0DA" TextWrapping="Wrap"/>
-                </StackPanel>
-              </Border>
-
-              <Border x:Name="CardPreset2" Grid.Column="2" Background="#8A140D1C" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="14" Padding="15,12" Cursor="Hand">
-                <StackPanel>
-                  <Grid Margin="0,0,0,5">
-                    <Border HorizontalAlignment="Left" Background="#28FFFFFF" BorderBrush="#38FFFFFF" BorderThickness="1" CornerRadius="6" Padding="8,2">
-                      <TextBlock x:Name="P2Tag" Text="" FontSize="9.8" FontWeight="Bold" Foreground="#F3E5EC"/>
-                    </Border>
-                    <TextBlock x:Name="P2Check" HorizontalAlignment="Right" VerticalAlignment="Center" Text="" FontSize="10.2" FontWeight="Bold" Foreground="#FFAE68"/>
-                  </Grid>
-                  <TextBlock x:Name="P2Title" Text="" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF"/>
-                  <TextBlock x:Name="P2Spec" Text="" FontSize="10.5" FontWeight="SemiBold" Foreground="#FFBE88" Margin="0,3,0,4" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock x:Name="P2Desc" Text="" FontSize="10.6" Foreground="#DDD0DA" TextWrapping="Wrap"/>
-                </StackPanel>
-              </Border>
-
-              <Border x:Name="CardPreset3" Grid.Column="4" Background="#8A140D1C" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="14" Padding="15,12" Cursor="Hand">
-                <StackPanel>
-                  <Grid Margin="0,0,0,5">
-                    <Border HorizontalAlignment="Left" Background="#28FFFFFF" BorderBrush="#38FFFFFF" BorderThickness="1" CornerRadius="6" Padding="8,2">
-                      <TextBlock x:Name="P3Tag" Text="" FontSize="9.8" FontWeight="Bold" Foreground="#F3E5EC"/>
-                    </Border>
-                    <TextBlock x:Name="P3Check" HorizontalAlignment="Right" VerticalAlignment="Center" Text="" FontSize="10.2" FontWeight="Bold" Foreground="#FFAE68"/>
-                  </Grid>
-                  <TextBlock x:Name="P3Title" Text="" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF"/>
-                  <TextBlock x:Name="P3Spec" Text="" FontSize="10.5" FontWeight="SemiBold" Foreground="#FFBE88" Margin="0,3,0,4" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock x:Name="P3Desc" Text="" FontSize="10.6" Foreground="#DDD0DA" TextWrapping="Wrap"/>
-                </StackPanel>
-              </Border>
-            </Grid>
-
-            <!-- FROSTED GLASS BOTTOM LAUNCH BAR -->
-            <Border Grid.Row="5" Background="#A2150E1E" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="15" Padding="16,12">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
-                  <TextBlock x:Name="TxtReady" Text="" FontSize="12" FontWeight="Bold" Foreground="#FFF6F0" Margin="0,0,0,8"/>
-                  <WrapPanel VerticalAlignment="Center">
-                    <CheckBox x:Name="ChkArabicMod" Content="تعريب اللعبة المدمج" Foreground="#FFD8BA" FontWeight="Bold" Margin="0,0,10,3"/>
-                    <ComboBox x:Name="CbArabicFont" Width="148" Height="26" FontSize="10.6" Margin="0,0,14,3"/>
-                    <CheckBox x:Name="ChkOverlay"   Content="عداد الإطارات" Margin="0,0,14,3"/>
-                    <CheckBox x:Name="ChkSkipIntro" Content="تخطي المقدمة" Margin="0,0,14,3"/>
-                    <Button x:Name="BtnKeys" Content="اختصارات اللعب" Style="{StaticResource GlassBtn}" Height="26" Padding="10,2" FontSize="10.6"/>
+              <!-- ==================== PAGE 1: PLAY (EXACT VODKA FLOW + OFFICIAL ARTWORK BANNER) ==================== -->
+              <ScrollViewer x:Name="ViewPlay" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,6,0">
+                  <!-- LIVE FACTS STATUS BAR (4 CLICKABLE DOTS) -->
+                  <WrapPanel Margin="0,0,0,8">
+                    <Button x:Name="BtnFactGame" Style="{StaticResource FactPillBtn}" Height="26">
+                      <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="DotFactGame" Width="7.5" Height="7.5" Fill="#FFB168" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtFactGame" Text="Game folder" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnFactRuntimes" Style="{StaticResource FactPillBtn}" Height="26">
+                      <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="DotFactRuntimes" Width="7.5" Height="7.5" Fill="#67D49A" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtFactRuntimes" Text="Runtimes ready" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnFactShaders" Style="{StaticResource FactPillBtn}" Height="26">
+                      <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="DotFactShaders" Width="7.5" Height="7.5" Fill="#67D49A" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtFactShaders" Text="Shaders ready" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnFactArabic" Style="{StaticResource FactPillBtn}" Height="26">
+                      <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="DotFactArabic" Width="7.5" Height="7.5" Fill="#EE4F84" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtFactArabic" Text="Arabic &amp; Mods" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
                   </WrapPanel>
-                </StackPanel>
-                <Button x:Name="BtnPlay" Grid.Column="1" Width="236" Height="54" Cursor="Hand">
-                  <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                      <Border x:Name="pb" CornerRadius="13" BorderBrush="#88FFE0C2" BorderThickness="1.2" Background="{StaticResource ViceSunset}">
-                        <Border.Effect>
-                          <DropShadowEffect Color="#EE4F84" BlurRadius="22" ShadowDepth="0" Opacity="0.52"/>
-                        </Border.Effect>
-                        <TextBlock x:Name="TxtPlayBtn" Text="▶   تشغيل اللعبة" FontFamily="Segoe UI Variable Display, Segoe UI" Foreground="#140A12" FontSize="17.5" FontWeight="Black" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                      </Border>
-                      <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pb" Property="Opacity" Value="0.94"/></Trigger>
-                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="pb" Property="Opacity" Value="0.82"/></Trigger>
-                      </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                  </Button.Template>
-                </Button>
-              </Grid>
-            </Border>
-          </Grid>
 
-          <!-- ================= VIEW 2: MODS MANAGER (FROSTED OVER LIVE ARTWORK!) ================= -->
-          <Grid x:Name="ViewMods" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="10"/>
-              <RowDefinition Height="*"/>
-              <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <Border Grid.Row="0" Background="#A2170F20" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="14" Padding="15,11">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
-                  <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                    <TextBlock x:Name="ModSecTitle" Text="" FontSize="14.5" FontWeight="Black" Foreground="#FFD8BA" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                    <CheckBox x:Name="ChkEnableMods" Content="" Foreground="#F7EFEA" FontWeight="Bold"/>
-                  </StackPanel>
-                  <TextBlock x:Name="TxtModGuide" Text="" FontSize="11.2" Foreground="#DCD0DA" TextWrapping="Wrap"/>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                  <Button x:Name="BtnAddLocalMod" Content="" Style="{StaticResource SunsetBtn}" Height="32" Margin="0,0,8,0"/>
-                  <Button x:Name="BtnOpenModsDir" Content="" Style="{StaticResource GlassBtn}" Height="32"/>
-                </StackPanel>
-              </Grid>
-            </Border>
-
-            <Grid Grid.Row="2">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.62*"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="0.88*"/>
-              </Grid.ColumnDefinitions>
-
-              <Border Grid.Column="0" Background="#9E140D1C" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="14" Padding="14,11">
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="8"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="8"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="8"/>
-                    <RowDefinition Height="Auto"/>
-                  </Grid.RowDefinitions>
-
-                  <Grid Grid.Row="0">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto"/>
-                      <ColumnDefinition Width="*"/>
-                      <ColumnDefinition Width="164"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="LblCatalogMods" Grid.Column="0" Text="" FontSize="12" FontWeight="Bold" Foreground="#FFBE88" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <TextBox x:Name="TxtModSearch" Grid.Column="1" Height="29" Background="#880B0710" Foreground="#F5ECE6" BorderBrush="#2AFFFFFF" Padding="9,4" FontSize="11.2" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="CbModCat" Grid.Column="2" Height="29" FontSize="10.8"/>
-                  </Grid>
-
-                  <ListBox x:Name="LstCatalogMods" Grid.Row="2" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-
-                  <Border Grid.Row="4" Background="#B41D1124" BorderBrush="#55F05689" BorderThickness="1" CornerRadius="11" Padding="12,9">
-                    <StackPanel>
-                      <Grid Margin="0,0,0,4">
-                        <TextBlock x:Name="TxtModDetTitle" Text="" FontSize="12.6" FontWeight="Black" Foreground="#FFFFFF"/>
-                        <TextBlock x:Name="TxtModDetMeta" HorizontalAlignment="Right" Text="" FontSize="10.2" FontWeight="SemiBold" Foreground="#FFBE88"/>
+                  <!-- COMPACT VICECORE OFFICIAL ARTWORK HERO CAROUSEL (108px TALL, ZERO CLIP OVERFLOW) -->
+                  <Border x:Name="HeroCard" Height="108" CornerRadius="10" Background="#0E0A16" Margin="0,0,0,8" ClipToBounds="True">
+                    <Grid x:Name="HeroClipHost">
+                      <Grid x:Name="FullArtStage" FlowDirection="LeftToRight" IsHitTestVisible="False">
+                        <Image x:Name="ImgSlideA" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" Opacity="1"/>
+                        <Image x:Name="ImgSlideB" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" Opacity="0"/>
                       </Grid>
-                      <TextBlock x:Name="TxtModDetWhat" Text="" FontSize="11.2" Foreground="#F3EAE6" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                      <TextBlock x:Name="TxtModDetHow"  Text="" FontSize="10.8" FontWeight="SemiBold" Foreground="#FFD8BA" TextWrapping="Wrap"/>
-                    </StackPanel>
+                      <Border IsHitTestVisible="False">
+                        <Border.Background>
+                          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#200B0811" Offset="0.00"/>
+                            <GradientStop Color="#520B0811" Offset="0.45"/>
+                            <GradientStop Color="#E80B0811" Offset="1.00"/>
+                          </LinearGradientBrush>
+                        </Border.Background>
+                      </Border>
+                      <Grid Margin="12,8">
+                        <Grid.RowDefinitions>
+                          <RowDefinition Height="Auto"/>
+                          <RowDefinition Height="*"/>
+                          <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Image x:Name="ImgHeroLogo" Grid.Row="0" Height="30" HorizontalAlignment="Left" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+                        <Grid Grid.Row="2">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <TextBlock x:Name="TxtHeroTitle" Grid.Column="0" Text="" FontSize="14.5" FontWeight="Black" Foreground="#FFFFFF" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"/>
+                          <Border Grid.Column="1" FlowDirection="LeftToRight" Background="#B0100B18" CornerRadius="7" Padding="4,3" Margin="10,0,0,0">
+                            <StackPanel>
+                              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BtnScenePrev" Content="◀" Style="{StaticResource SlidePillBtn}" Width="21" Height="21" Padding="0" Margin="0,0,3,0"/>
+                                <StackPanel x:Name="ScenePillsHost" Orientation="Horizontal"/>
+                                <Button x:Name="BtnSceneNext" Content="▶" Style="{StaticResource SlidePillBtn}" Width="21" Height="21" Padding="0" Margin="3,0,3,0"/>
+                                <Button x:Name="BtnAutoToggle" Content="❚❚" Style="{StaticResource SlidePillBtn}" Width="23" Height="21" Padding="0" FontSize="8.8"/>
+                              </StackPanel>
+                              <Border Background="#26FFFFFF" Height="2" CornerRadius="1" Margin="2,3,2,0" ClipToBounds="True">
+                                <Border x:Name="AutoProgressBar" HorizontalAlignment="Left" Width="0" Background="{StaticResource ViceSunset}" CornerRadius="1"/>
+                              </Border>
+                            </StackPanel>
+                          </Border>
+                        </Grid>
+                      </Grid>
+                    </Grid>
                   </Border>
 
-                  <WrapPanel Grid.Row="6">
-                    <Button x:Name="BtnModInstall" Content="" Style="{StaticResource SunsetBtn}" Height="32" Padding="14,4" FontSize="11.2" Margin="0,0,8,0"/>
-                    <Button x:Name="BtnModOpenUrl" Content="" Style="{StaticResource GlassBtn}"  Height="32" Padding="12,4" FontSize="11"   Margin="0,0,8,0"/>
-                    <Button x:Name="BtnModSyncPw"  Content="" Style="{StaticResource GlassBtn}"  Height="32" Padding="12,4" FontSize="11"/>
-                  </WrapPanel>
+                  <!-- GAME FOLDER SELECTOR BAR -->
+                  <Border Background="#1B1426" CornerRadius="10" Padding="12,6" Margin="0,0,0,8">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock x:Name="LblGameFolder" Grid.Column="0" Text="Game Folder" FontSize="12" FontWeight="Bold" Foreground="#F3EAEF" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                      <TextBox x:Name="TxtGameDir" Grid.Column="1" FlowDirection="LeftToRight" Style="{StaticResource VodkaInput}" Height="29" Margin="0,0,8,0"/>
+                      <Button x:Name="BtnBrowse" Grid.Column="2" Content="Select Folder..." Style="{StaticResource VodkaBtn}" Height="29"/>
+                    </Grid>
+                  </Border>
+
+                  <!-- VODKA QUICK GRAPHICS CARD (VRAM FIT BAR + HAIRLINE ROWS) -->
+                  <Border Background="#1B1426" CornerRadius="10" Padding="16,10">
+                    <StackPanel>
+                      <Grid Margin="0,0,0,7">
+                        <TextBlock x:Name="LblQuickCardTitle" Text="Graphics" FontSize="13.8" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                        <Button x:Name="BtnAllSettings" HorizontalAlignment="Right" Content="All settings →" Style="{StaticResource GhostLinkBtn}" Padding="6,2"/>
+                      </Grid>
+
+                      <!-- LIVE APPROXIMATE VRAM FIT BAR (EXACT VODKA FEATURE!) -->
+                      <Border Background="#140F1D" CornerRadius="8" Padding="11,8" Margin="0,0,0,7">
+                        <StackPanel>
+                          <Grid Margin="0,0,0,5">
+                            <TextBlock x:Name="LblVramFit" Text="Approx. VRAM fit" FontSize="11.6" FontWeight="Bold" Foreground="#F3EAEF"/>
+                            <TextBlock x:Name="TxtVramUsage" HorizontalAlignment="Right" Text="6.4 / 10.6 GB usable" FontSize="11.2" FontWeight="SemiBold" Foreground="#B5A6BF"/>
+                          </Grid>
+                          <Grid x:Name="VramTrackGrid" Height="8" Margin="0,0,0,5">
+                            <Border Background="#2A203B" CornerRadius="4"/>
+                            <StackPanel x:Name="VramBarStack" Orientation="Horizontal" ClipToBounds="True">
+                              <Border x:Name="BarVramBase"  Height="8" Width="180" Background="#EE4F84"/>
+                              <Border x:Name="BarVramRes"   Height="8" Width="40"  Background="#FA7B72"/>
+                              <Border x:Name="BarVramExtra" Height="8" Width="50"  Background="#FFB168"/>
+                            </StackPanel>
+                            <Border x:Name="VramLimitTick" Width="2" Height="11" Background="#FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="380,0,0,0"/>
+                          </Grid>
+                          <Grid>
+                            <WrapPanel VerticalAlignment="Center">
+                              <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                <Border Width="7" Height="7" CornerRadius="2" Background="#EE4F84" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtLegBase" Text="Base 5.4" FontSize="10.4" Foreground="#B5A6BF"/>
+                              </StackPanel>
+                              <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                <Border Width="7" Height="7" CornerRadius="2" Background="#FA7B72" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtLegRes" Text="Res 0.5" FontSize="10.4" Foreground="#B5A6BF"/>
+                              </StackPanel>
+                              <StackPanel Orientation="Horizontal">
+                                <Border Width="7" Height="7" CornerRadius="2" Background="#FFB168" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtLegExtra" Text="Features 0.8" FontSize="10.4" Foreground="#B5A6BF"/>
+                              </StackPanel>
+                            </WrapPanel>
+                            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                              <TextBlock x:Name="TxtVramHint" Text="" FontSize="10.8" FontWeight="SemiBold" Foreground="#FFB168" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                              <Button x:Name="BtnTrimFit" Content="Trim to fit" Style="{StaticResource GhostLinkBtn}" Padding="6,1" FontSize="10.8" Visibility="Collapsed"/>
+                              <Button x:Name="BtnUndoFit" Content="Undo" Style="{StaticResource GhostLinkBtn}" Padding="6,1" FontSize="10.8" Visibility="Collapsed"/>
+                            </StackPanel>
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+
+                      <!-- QUICK ROW 1: PRESET SEGMENTED BAR -->
+                      <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,6">
+                        <Grid>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock x:Name="LblQuickPreset" Text="Preset" FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                            <TextBlock x:Name="HintQuickPreset" Text="" FontSize="10.6" Foreground="#9E8FA9" Margin="0,1,0,0"/>
+                          </StackPanel>
+                          <Border Grid.Column="1" Background="#120D1B" CornerRadius="8" Padding="3">
+                            <StackPanel Orientation="Horizontal">
+                              <Button x:Name="BtnPreset1"      Content="Balanced"        Style="{StaticResource SegBtn}" Height="27" Margin="0,0,2,0"/>
+                              <Button x:Name="BtnPresetPerf"   Content="Performance"     Style="{StaticResource SegBtn}" Height="27" Margin="0,0,2,0"/>
+                              <Button x:Name="BtnPreset2"      Content="Ultra Smooth 2x" Style="{StaticResource SegBtn}" Height="27" Margin="0,0,2,0"/>
+                              <Button x:Name="BtnPresetCustom" Content="Custom"          Style="{StaticResource SegBtn}" Height="27"/>
+                            </StackPanel>
+                          </Border>
+                        </Grid>
+                      </Border>
+
+                      <!-- QUICK ROW 2: CONSOLE PROFILE -->
+                      <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,6">
+                        <Grid>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock x:Name="LblQuickConsole" Text="Console profile" FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                            <TextBlock x:Name="HintQuickConsole" Text="" FontSize="10.6" Foreground="#9E8FA9" Margin="0,1,0,0"/>
+                          </StackPanel>
+                          <Border Grid.Column="1" Background="#120D1B" CornerRadius="8" Padding="3">
+                            <StackPanel Orientation="Horizontal">
+                              <Button x:Name="BtnConS" Content="Series S" Style="{StaticResource SegBtn}" Height="27" Width="94" Margin="0,0,2,0"/>
+                              <Button x:Name="BtnConX" Content="Series X" Style="{StaticResource SegBtn}" Height="27" Width="94"/>
+                            </StackPanel>
+                          </Border>
+                        </Grid>
+                      </Border>
+
+                      <!-- QUICK ROW 3: RESOLUTION + UPSCALER + QUALITY -->
+                      <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,6">
+                        <Grid>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock x:Name="LblQuickDisplay" Text="Resolution &amp; Upscaler" FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                            <TextBlock x:Name="HintQuickDisplay" Text="" FontSize="10.6" Foreground="#9E8FA9" Margin="0,1,0,0"/>
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <ComboBox x:Name="CbQuickRes" Height="29" Width="134" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="CbQuickUp"  Height="29" Width="164" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="CbQuickUpQ" Height="29" Width="134"/>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+
+                      <!-- QUICK ROW 4: FRAME GENERATION + QUICK TOGGLES -->
+                      <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,6,0,0">
+                        <Grid>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock x:Name="LblQuickFg" Text="Frame generation &amp; extras" FontSize="12.2" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                            <WrapPanel Margin="0,4,0,0">
+                              <CheckBox x:Name="ChkArabicMod" Content="Arabic Localization" Foreground="#FFD8BA" FontWeight="SemiBold" FontSize="11.2" Margin="0,0,12,0"/>
+                              <CheckBox x:Name="ChkOverlay"   Content="FPS Counter" FontSize="11.2" Margin="0,0,12,0"/>
+                              <CheckBox x:Name="ChkSkipIntro" Content="Skip Intro" FontSize="11.2" Margin="0,0,0,0"/>
+                            </WrapPanel>
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ComboBox x:Name="CbQuickFg" Height="29" Width="184" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="CbQuickFps" Height="29" Width="154"/>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+
+              <!-- ==================== PAGE 2: SETTINGS (5 SUB-TABS · VODKA HAIRLINE ROWS · MORE & SIMPLER!) ==================== -->
+              <Grid x:Name="ViewSettings" Grid.Row="1" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="12"/>
+                  <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- 5-SECTION SEGMENTED SUB-TAB BAR -->
+                <Grid Grid.Row="0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <Border Grid.Column="0" HorizontalAlignment="Left" Background="#0E0A16" CornerRadius="8" Padding="3">
+                    <StackPanel Orientation="Horizontal">
+                      <Button x:Name="BtnSetDisplay"  Content="Display"           Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
+                      <Button x:Name="BtnSetUpscale"  Content="Upscaling &amp; FG" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
+                      <Button x:Name="BtnSetQuality"  Content="Quality &amp; World" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
+                      <Button x:Name="BtnSetControls" Content="Controls &amp; Arabic" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
+                      <Button x:Name="BtnSetEngine"   Content="Engine &amp; Advanced" Style="{StaticResource SegBtn}"/>
+                    </StackPanel>
+                  </Border>
+                  <Button x:Name="BtnResetOptimal" Grid.Column="1" Content="Reset Optimal" Style="{StaticResource VodkaBtn}" Height="32"/>
                 </Grid>
-              </Border>
 
-              <Border Grid.Column="2" Background="#9E140D1C" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="14" Padding="14,11">
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="8"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="8"/>
-                    <RowDefinition Height="Auto"/>
-                  </Grid.RowDefinitions>
-                  <Grid Grid.Row="0">
-                    <TextBlock x:Name="LblInstalledMods" Text="" FontSize="12" FontWeight="Bold" Foreground="#FFBE88" VerticalAlignment="Center"/>
-                    <Border HorizontalAlignment="Right" Background="#44F05689" BorderBrush="#88FFAE68" BorderThickness="1" CornerRadius="7" Padding="8,2">
-                      <TextBlock x:Name="TxtInstalledCount" Text="0" FontSize="10.5" FontWeight="Bold" Foreground="#FFF6F0"/>
-                    </Border>
-                  </Grid>
-                  <ListBox x:Name="LstInstalledMods" Grid.Row="2" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-                  <WrapPanel Grid.Row="4">
-                    <Button x:Name="BtnModToggle"  Content="" Style="{StaticResource SunsetBtn}" Height="31" Padding="11,4" FontSize="10.8" Margin="0,0,6,0"/>
-                    <Button x:Name="BtnModRemove"  Content="" Style="{StaticResource GlassBtn}"  Height="31" Padding="11,4" FontSize="10.8" Margin="0,0,6,0"/>
-                    <Button x:Name="BtnModRefresh" Content="" Style="{StaticResource GlassBtn}"  Height="31" Padding="10,4" FontSize="10.8"/>
-                  </WrapPanel>
-                </Grid>
-              </Border>
-            </Grid>
+                <!-- SETTINGS SCROLLABLE CONTENT CARD -->
+                <Border Grid.Row="2" Background="#1B1426" CornerRadius="10" Padding="20,6">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Grid>
+                      <!-- SUB-TAB 1: DISPLAY -->
+                      <StackPanel x:Name="SubSetDisplay" Visibility="Visible">
+                        <Border Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblRes" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescRes" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbResolution" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblWin" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescWin" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbWindow" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblFps" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescFps" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbFrameRate" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblVSync" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescVSync" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkVSync" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblTearing" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescTearing" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkAllowTearing" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblPacing" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescPacing" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkEvenPacing" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblOverlayRow" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescOverlayRow" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkOverlaySet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblHideBanner" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescHideBanner" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkHidePipelineBanner" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                      </StackPanel>
 
-            <TextBlock x:Name="TxtModStatus" Grid.Row="3" FontSize="11" FontWeight="SemiBold" Foreground="#FFD8BA" Margin="4,8,4,0" Text=""/>
-          </Grid>
+                      <!-- SUB-TAB 2: UPSCALING & FRAME GEN -->
+                      <StackPanel x:Name="SubSetUpscale" Visibility="Collapsed">
+                        <Border Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblUp" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescUp" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbUpscaler" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblUpQ" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescUpQ" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbUpscaleQuality" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblFg" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescFg" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbFrameGen" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblLat" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescLat" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbAntiLag" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblSharp" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescSharp" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbSharpening" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblDlssPreset" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescDlssPreset" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbDlssPreset" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblDlss5" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFD8BA"/><TextBlock x:Name="DescDlss5" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbDlss5" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblDlssgSm86" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFD8BA"/><TextBlock x:Name="DescDlssgSm86" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbDlssgSm86" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblOptiScaler" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFD8BA"/><TextBlock x:Name="DescOptiScaler" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbOptiScaler" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                      </StackPanel>
 
-          <!-- ================= VIEW 3: SETTINGS (FROSTED OVER LIVE ARTWORK, 100% SINGLE LANGUAGE!) ================= -->
-          <ScrollViewer x:Name="ViewSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-            <StackPanel>
-              <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                  <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                  <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                  <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="#9E150E1D" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="12" Padding="13,10">
-                  <StackPanel><TextBlock x:Name="LblStatCache" Text="" FontSize="10.2" Foreground="#CBBDC8"/><TextBlock x:Name="StatCache" Text="..." FontSize="13.5" FontWeight="Bold" Foreground="#FFF6F0" Margin="0,2,0,0"/></StackPanel>
-                </Border>
-                <Border Grid.Column="2" Background="#9E150E1D" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="12" Padding="13,10">
-                  <StackPanel><TextBlock x:Name="LblStatSaves" Text="" FontSize="10.2" Foreground="#CBBDC8"/><TextBlock x:Name="StatSaves" Text="..." FontSize="13.5" FontWeight="Bold" Foreground="#FFF6F0" Margin="0,2,0,0"/></StackPanel>
-                </Border>
-                <Border Grid.Column="4" Background="#9E150E1D" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="12" Padding="13,10">
-                  <StackPanel><TextBlock x:Name="LblStatArabic" Text="" FontSize="10.2" Foreground="#CBBDC8"/><TextBlock x:Name="StatArabic" Text="..." FontSize="13.5" FontWeight="Bold" Foreground="#FFD8BA" Margin="0,2,0,0"/></StackPanel>
-                </Border>
-                <Border Grid.Column="6" Background="#9E150E1D" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="12" Padding="13,10">
-                  <StackPanel><TextBlock x:Name="LblStatMods" Text="" FontSize="10.2" Foreground="#CBBDC8"/><TextBlock x:Name="StatMods" Text="..." FontSize="13.5" FontWeight="Bold" Foreground="#FF9EB8" Margin="0,2,0,0"/></StackPanel>
+                      <!-- SUB-TAB 3: QUALITY & WORLD -->
+                      <StackPanel x:Name="SubSetQuality" Visibility="Collapsed">
+                        <Border Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblCon" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescCon" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbConsole" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblRt" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescRt" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbRenderProfile" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblTex" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescTex" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbTextureDetail" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblTexStream" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescTexStream" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbTexStreaming" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblDof" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescDof" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbDepthOfField" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblBlur" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescBlur" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbMotionBlur" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblWeather" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescWeather" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkWeatherFix" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                      </StackPanel>
+
+                      <!-- SUB-TAB 4: CONTROLS & ARABIC -->
+                      <StackPanel x:Name="SubSetControls" Visibility="Collapsed">
+                        <Border Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblArModRow" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFD8BA"/><TextBlock x:Name="DescArModRow" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkArabicModSet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblArFont" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescArFont" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbArabicFont" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblLoc" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescLoc" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbGameLocale" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblCtrl" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescCtrl" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbControls" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblPrm" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescPrm" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbPrompts" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblRawMouse" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescRawMouse" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkRawMouseThread" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblSkipRow" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescSkipRow" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkSkipIntroSet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                      </StackPanel>
+
+                      <!-- SUB-TAB 5: ENGINE & ADVANCED (NEW v1.3.0 LEADER FIXES EXPOSED SIMPLY!) -->
+                      <StackPanel x:Name="SubSetEngine" Visibility="Collapsed">
+                        <Border Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblHeapHelpers" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFD8BA"/><TextBlock x:Name="DescHeapHelpers" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkHeapPassHelpers" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblKeepSrv" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescKeepSrv" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkKeepSrvLayout" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblMeshGuard" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescMeshGuard" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkGuardMeshIndirect" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblEcoQos" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescEcoQos" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkDisableEcoQos" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblSubrender" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescSubrender" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbSubrenderWorkers" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="226"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblManifest" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescManifest" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <ComboBox x:Name="CbWarmManifest" Grid.Column="1"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblRebar" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescRebar" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkRebarLockFree" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblECore" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescECore" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <CheckBox x:Name="ChkECoreOffload" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,12">
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="280"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0"><TextBlock x:Name="LblExtra" FontSize="12.8" FontWeight="SemiBold" Foreground="#FFFFFF"/><TextBlock x:Name="DescExtra" FontSize="11" Foreground="#9E8FA9" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+                            <TextBox x:Name="TxtExtra" Grid.Column="1" FlowDirection="LeftToRight" Style="{StaticResource VodkaInput}"/>
+                          </Grid>
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+                  </ScrollViewer>
                 </Border>
               </Grid>
 
-              <Border Background="#A2140D1C" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="14" Padding="16,13" Margin="0,0,0,12">
-                <StackPanel>
-                  <Grid Margin="0,0,0,10">
-                    <TextBlock x:Name="Sec1Title" Text="" FontSize="13.2" FontWeight="Bold" Foreground="#FFBE88" VerticalAlignment="Center"/>
-                    <Button x:Name="BtnResetOptimal" HorizontalAlignment="Right" Content="" Style="{StaticResource SunsetBtn}" Padding="12,4" FontSize="10.8"/>
-                  </Grid>
-                  <Grid Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0"><TextBlock x:Name="LblRes"   Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbResolution"/></StackPanel>
-                    <StackPanel Grid.Column="2"><TextBlock x:Name="LblUp"    Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbUpscaler"/></StackPanel>
-                    <StackPanel Grid.Column="4"><TextBlock x:Name="LblUpQ"   Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbUpscaleQuality"/></StackPanel>
-                    <StackPanel Grid.Column="6"><TextBlock x:Name="LblRt"    Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbRenderProfile"/></StackPanel>
-                    <StackPanel Grid.Column="8"><TextBlock x:Name="LblFg"    Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbFrameGen"/></StackPanel>
-                  </Grid>
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0"><TextBlock x:Name="LblFps"   Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbFrameRate"/></StackPanel>
-                    <StackPanel Grid.Column="2"><TextBlock x:Name="LblLat"   Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbAntiLag"/></StackPanel>
-                    <StackPanel Grid.Column="4"><TextBlock x:Name="LblTex"   Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbTextureDetail"/></StackPanel>
-                    <StackPanel Grid.Column="6"><TextBlock x:Name="LblSharp" Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbSharpening"/></StackPanel>
-                    <StackPanel Grid.Column="8"><TextBlock x:Name="LblBlur"  Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbMotionBlur"/></StackPanel>
-                  </Grid>
-                  <Grid Margin="0,10,0,0">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0"><TextBlock x:Name="LblDlss5"      Text="" FontSize="10.6" Foreground="#FFBE88" FontWeight="SemiBold" Margin="0,0,0,4"/><ComboBox x:Name="CbDlss5"/></StackPanel>
-                    <StackPanel Grid.Column="2"><TextBlock x:Name="LblDlssgSm86"  Text="" FontSize="10.6" Foreground="#FFBE88" FontWeight="SemiBold" Margin="0,0,0,4"/><ComboBox x:Name="CbDlssgSm86"/></StackPanel>
-                    <StackPanel Grid.Column="4"><TextBlock x:Name="LblOptiScaler" Text="" FontSize="10.6" Foreground="#FFBE88" FontWeight="SemiBold" Margin="0,0,0,4"/><ComboBox x:Name="CbOptiScaler"/></StackPanel>
-                  </Grid>
-                </StackPanel>
-              </Border>
+              <!-- ==================== PAGE 3: MODS (CLEAN 2-COLUMN VODKA CARD LAYOUT) ==================== -->
+              <Grid x:Name="ViewMods" Grid.Row="1" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="10"/>
+                  <RowDefinition Height="*"/>
+                  <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-              <Border Background="#A2140D1C" BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="14" Padding="16,13">
+                <Border Grid.Row="0" Background="#1B1426" CornerRadius="10" Padding="14,10">
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                      <CheckBox x:Name="ChkEnableMods" Content="" Foreground="#FFFFFF" FontWeight="Bold" Margin="0,0,0,3"/>
+                      <TextBlock x:Name="TxtModGuide" Text="" FontSize="11" Foreground="#A99BB3" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button x:Name="BtnAddLocalMod" Content="" Style="{StaticResource AccentBtn}" Height="32" Margin="0,0,8,0"/>
+                      <Button x:Name="BtnOpenModsDir" Content="" Style="{StaticResource VodkaBtn}" Height="32"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+
+                <Grid Grid.Row="2">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.55*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="0.90*"/>
+                  </Grid.ColumnDefinitions>
+
+                  <Border Grid.Column="0" Background="#1B1426" CornerRadius="10" Padding="14,11">
+                    <Grid>
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="8"/>
+                        <RowDefinition Height="*"/><RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/>
+                      </Grid.RowDefinitions>
+                      <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="156"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="LblCatalogMods" Grid.Column="0" Text="" FontSize="12" FontWeight="Bold" Foreground="#FFB168" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBox x:Name="TxtModSearch" Grid.Column="1" Style="{StaticResource VodkaInput}" Height="30" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="CbModCat" Grid.Column="2" Height="30" FontSize="11"/>
+                      </Grid>
+                      <ListBox x:Name="LstCatalogMods" Grid.Row="2" Background="Transparent" BorderThickness="0" Padding="0,0,6,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                      <Border Grid.Row="4" Background="#140F1D" CornerRadius="8" Padding="11,8">
+                        <StackPanel>
+                          <Grid Margin="0,0,0,3">
+                            <TextBlock x:Name="TxtModDetTitle" Text="" FontSize="12.2" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            <TextBlock x:Name="TxtModDetMeta" HorizontalAlignment="Right" Text="" FontSize="10.2" Foreground="#FFB168"/>
+                          </Grid>
+                          <TextBlock x:Name="TxtModDetWhat" Text="" FontSize="11" Foreground="#DDD1E3" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                          <TextBlock x:Name="TxtModDetHow"  Text="" FontSize="10.6" FontWeight="SemiBold" Foreground="#FFD8BA" TextWrapping="Wrap"/>
+                        </StackPanel>
+                      </Border>
+                      <WrapPanel Grid.Row="6">
+                        <Button x:Name="BtnModInstall" Content="" Style="{StaticResource AccentBtn}" Height="31" Margin="0,0,7,0"/>
+                        <Button x:Name="BtnModOpenUrl" Content="" Style="{StaticResource VodkaBtn}"  Height="31" Margin="0,0,7,0"/>
+                        <Button x:Name="BtnModSyncPw"  Content="" Style="{StaticResource VodkaBtn}"  Height="31"/>
+                      </WrapPanel>
+                    </Grid>
+                  </Border>
+
+                  <Border Grid.Column="2" Background="#1B1426" CornerRadius="10" Padding="14,11">
+                    <Grid>
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="8"/>
+                        <RowDefinition Height="*"/><RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/>
+                      </Grid.RowDefinitions>
+                      <Grid Grid.Row="0">
+                        <TextBlock x:Name="LblInstalledMods" Text="" FontSize="12" FontWeight="Bold" Foreground="#FFB168" VerticalAlignment="Center"/>
+                        <Border HorizontalAlignment="Right" Background="{StaticResource ViceSunset}" CornerRadius="8" Padding="7,1">
+                          <TextBlock x:Name="TxtInstalledCount" Text="0" FontSize="10.2" FontWeight="Black" Foreground="#140A12"/>
+                        </Border>
+                      </Grid>
+                      <ListBox x:Name="LstInstalledMods" Grid.Row="2" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                      <WrapPanel Grid.Row="4">
+                        <Button x:Name="BtnModToggle"  Content="" Style="{StaticResource VodkaBtn}" Height="30" Padding="10,0" FontSize="11" Margin="0,0,5,0"/>
+                        <Button x:Name="BtnModRemove"  Content="" Style="{StaticResource VodkaBtn}" Height="30" Padding="10,0" FontSize="11" Margin="0,0,5,0"/>
+                        <Button x:Name="BtnModRefresh" Content="" Style="{StaticResource VodkaBtn}" Height="30" Padding="10,0" FontSize="11"/>
+                      </WrapPanel>
+                    </Grid>
+                  </Border>
+                </Grid>
+
+                <TextBlock x:Name="TxtModStatus" Grid.Row="3" FontSize="11.2" FontWeight="SemiBold" Foreground="#FFD8BA" Margin="2,6,2,0" Text=""/>
+              </Grid>
+
+              <!-- ==================== PAGE 4: SYSTEM (HARDWARE, RUNTIMES, STORAGE, TOOLS) ==================== -->
+              <ScrollViewer x:Name="ViewSystem" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                  <TextBlock x:Name="Sec2Title" Text="" FontSize="13.2" FontWeight="Bold" Foreground="#FFBE88" Margin="0,0,0,10"/>
+                  <!-- 4 STAT TILES -->
                   <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
                       <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
                       <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
                       <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0"><TextBlock x:Name="LblCon"  Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbConsole"/></StackPanel>
-                    <StackPanel Grid.Column="2"><TextBlock x:Name="LblCtrl" Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbControls"/></StackPanel>
-                    <StackPanel Grid.Column="4"><TextBlock x:Name="LblPrm"  Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbPrompts"/></StackPanel>
-                    <StackPanel Grid.Column="6"><TextBlock x:Name="LblLoc"  Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbGameLocale"/></StackPanel>
-                    <StackPanel Grid.Column="8"><TextBlock x:Name="LblWin"  Text="" FontSize="10.6" Foreground="#DDD0DA" Margin="0,0,0,4"/><ComboBox x:Name="CbWindow"/></StackPanel>
+                    <Border Grid.Column="0" Background="#1B1426" CornerRadius="10" Padding="14,11">
+                      <StackPanel><TextBlock x:Name="LblStatCache" FontSize="10.6" Foreground="#A99BB3"/><TextBlock x:Name="StatCache" Text="..." FontSize="14.5" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,3,0,0"/></StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Background="#1B1426" CornerRadius="10" Padding="14,11">
+                      <StackPanel><TextBlock x:Name="LblStatSaves" FontSize="10.6" Foreground="#A99BB3"/><TextBlock x:Name="StatSaves" Text="..." FontSize="14.5" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,3,0,0"/></StackPanel>
+                    </Border>
+                    <Border Grid.Column="4" Background="#1B1426" CornerRadius="10" Padding="14,11">
+                      <StackPanel><TextBlock x:Name="LblStatArabic" FontSize="10.6" Foreground="#A99BB3"/><TextBlock x:Name="StatArabic" Text="..." FontSize="14.5" FontWeight="Bold" Foreground="#FFD8BA" Margin="0,3,0,0"/></StackPanel>
+                    </Border>
+                    <Border Grid.Column="6" Background="#1B1426" CornerRadius="10" Padding="14,11">
+                      <StackPanel><TextBlock x:Name="LblStatMods" FontSize="10.6" Foreground="#A99BB3"/><TextBlock x:Name="StatMods" Text="..." FontSize="14.5" FontWeight="Bold" Foreground="#EE4F84" Margin="0,3,0,0"/></StackPanel>
+                    </Border>
                   </Grid>
 
-                  <WrapPanel Margin="0,0,0,10">
-                    <Button x:Name="BtnShortcutLauncher" Content="" Style="{StaticResource SunsetBtn}" Margin="0,0,8,7"/>
-                    <Button x:Name="BtnShortcutDirect"   Content="" Style="{StaticResource SunsetBtn}" Margin="0,0,8,7"/>
-                    <Button x:Name="BtnOpenSaves"        Content="" Style="{StaticResource GlassBtn}"  Margin="0,0,8,7"/>
-                    <Button x:Name="BtnLatestLog"        Content="" Style="{StaticResource GlassBtn}"  Margin="0,0,8,7"/>
-                    <Button x:Name="BtnLatestBench"      Content="" Style="{StaticResource GlassBtn}"  Margin="0,0,8,7"/>
-                    <Button x:Name="BtnEditBindings"     Content="" Style="{StaticResource GlassBtn}"  Margin="0,0,8,7"/>
-                    <Button x:Name="BtnAddDlss"          Content="" Style="{StaticResource GlassBtn}"  Margin="0,0,8,7"/>
-                    <Button x:Name="BtnCleanLogs"        Content="" Style="{StaticResource GlassBtn}"  Margin="0,0,8,7"/>
-                    <Button x:Name="BtnResetCache"       Content="" Style="{StaticResource GlassBtn}"  Margin="0,0,8,7"/>
-                  </WrapPanel>
+                  <!-- HARDWARE & RUNTIME SDK STATUS CARD -->
+                  <Border Background="#1B1426" CornerRadius="10" Padding="18,14" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock x:Name="LblSysHwTitle" Text="Hardware &amp; Graphics Runtimes" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,8"/>
+                      <TextBlock x:Name="TxtSysMyPc" FontSize="12" Foreground="#DDD1E3" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                      <WrapPanel>
+                        <Border Background="#140F1D" CornerRadius="7" Padding="10,6" Margin="0,0,8,6"><TextBlock x:Name="TxtRtFsr" FontSize="11.4" FontWeight="SemiBold" Foreground="#67D49A"/></Border>
+                        <Border Background="#140F1D" CornerRadius="7" Padding="10,6" Margin="0,0,8,6"><TextBlock x:Name="TxtRtDlss" FontSize="11.4" FontWeight="SemiBold" Foreground="#DDD1E3"/></Border>
+                        <Border Background="#140F1D" CornerRadius="7" Padding="10,6" Margin="0,0,8,6"><TextBlock x:Name="TxtRtXess" FontSize="11.4" FontWeight="SemiBold" Foreground="#DDD1E3"/></Border>
+                        <Border Background="#140F1D" CornerRadius="7" Padding="10,6" Margin="0,0,8,6"><TextBlock x:Name="TxtRtArabic" FontSize="11.4" FontWeight="SemiBold" Foreground="#FFD8BA"/></Border>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
 
-                  <Grid Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <TextBlock x:Name="LblExtra" Text="" Foreground="#CBBDC8" FontSize="10.8" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <TextBox x:Name="TxtExtra" Grid.Column="1" FlowDirection="LeftToRight" Height="29" Background="#880B0710" Foreground="#F5ECE6" BorderBrush="#28FFFFFF" Padding="8,4" VerticalContentAlignment="Center"/>
-                  </Grid>
-                  <CheckBox x:Name="ChkAutoHygiene" Content="" Margin="0,0,0,6"/>
-                  <TextBlock x:Name="TxtSysStatus" FontSize="11" FontWeight="SemiBold" Foreground="#FFD8BA" Text=""/>
-                  <TextBlock x:Name="TxtSysMyPc"   FontSize="10.4" Foreground="#BFAFB9" TextWrapping="Wrap" Margin="0,4,0,0" Text=""/>
+                  <!-- SHORTCUTS, FOLDERS & MAINTENANCE CARD -->
+                  <Border Background="#1B1426" CornerRadius="10" Padding="18,14">
+                    <StackPanel>
+                      <TextBlock x:Name="LblSysToolsTitle" Text="Shortcuts, Logs &amp; Maintenance" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,10"/>
+                      <WrapPanel Margin="0,0,0,10">
+                        <Button x:Name="BtnShortcutLauncher" Content="" Style="{StaticResource AccentBtn}" Margin="0,0,8,8"/>
+                        <Button x:Name="BtnShortcutDirect"   Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
+                        <Button x:Name="BtnOpenSaves"        Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
+                        <Button x:Name="BtnLatestLog"        Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
+                        <Button x:Name="BtnLatestBench"      Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
+                        <Button x:Name="BtnEditBindings"     Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
+                        <Button x:Name="BtnAddDlss"          Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
+                        <Button x:Name="BtnCleanLogs"        Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
+                        <Button x:Name="BtnResetCache"       Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
+                      </WrapPanel>
+                      <Border BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                        <Grid>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                          <TextBlock x:Name="LblAutoHygiene" Grid.Column="0" FontSize="12.2" Foreground="#DDD1E3" VerticalAlignment="Center"/>
+                          <CheckBox x:Name="ChkAutoHygiene" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                        </Grid>
+                      </Border>
+                      <TextBlock x:Name="TxtSysStatus" FontSize="11.6" FontWeight="SemiBold" Foreground="#FFD8BA" Margin="0,8,0,0" Text=""/>
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
-              </Border>
-            </StackPanel>
-          </ScrollViewer>
+              </ScrollViewer>
+            </Grid>
+          </Border>
         </Grid>
+
+        <!-- ROW 2: PINNED 72PX BOTTOM ACTION FOOTER (PLAY ALWAYS AT END — EXACT VODKA RULE!) -->
+        <Border Grid.Row="2" Background="#0B0811" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0" Padding="20,0">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+              <Ellipse x:Name="DotReady" Width="9" Height="9" Fill="#FFB168" VerticalAlignment="Center" Margin="0,0,10,0"/>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="TxtReady" Text="" FontSize="12.6" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="TxtFooterSummary" Text="" FontSize="11.2" Foreground="#A99BB3" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button x:Name="BtnKeys" Content="Hotkeys" Style="{StaticResource VodkaBtn}" Height="42" Padding="14,0" Margin="0,0,10,0"/>
+              <Button x:Name="BtnPlay" Width="204" Height="46" Cursor="Hand">
+                <Button.Template>
+                  <ControlTemplate TargetType="Button">
+                    <Border x:Name="pb" CornerRadius="8" Background="{StaticResource ViceSunset}">
+                      <Border.Effect>
+                        <DropShadowEffect Color="#EE4F84" BlurRadius="20" ShadowDepth="0" Opacity="0.38"/>
+                      </Border.Effect>
+                      <TextBlock x:Name="TxtPlayBtn" Text="▶   PLAY GAME" FontFamily="Segoe UI Variable Display, Segoe UI" Foreground="#140A12" FontSize="15.5" FontWeight="Black" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pb" Property="Opacity" Value="0.93"/></Trigger>
+                      <Trigger Property="IsPressed" Value="True"><Setter TargetName="pb" Property="Opacity" Value="0.82"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Button.Template>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
       </Grid>
     </Grid>
   </Border>
@@ -1823,85 +2412,79 @@ try {
     function Update-RoundedClips {
         $hostG = Ctrl 'RootClipHost'
         if ($hostG) {
-            $w = if ($hostG.ActualWidth -gt 0) { $hostG.ActualWidth } else { $win.Width - 2.4 }
-            $h = if ($hostG.ActualHeight -gt 0) { $hostG.ActualHeight } else { $win.Height - 2.4 }
-            $rg = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, $w, $h), 16.8, 16.8)
-            $rg.Freeze()
-            $hostG.Clip = $rg
+            $w = if ($hostG.ActualWidth -gt 0) { $hostG.ActualWidth } else { $win.Width - 2 }
+            $h = if ($hostG.ActualHeight -gt 0) { $hostG.ActualHeight } else { $win.Height - 2 }
+            $rg = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, $w, $h), 11.2, 11.2)
+            $rg.Freeze(); $hostG.Clip = $rg
         }
         $icoG = Ctrl 'TopIconClip'
         if ($icoG) {
-            $iw = if ($icoG.ActualWidth -gt 0) { $icoG.ActualWidth } else { 30.0 }
-            $ih = if ($icoG.ActualHeight -gt 0) { $icoG.ActualHeight } else { 30.0 }
-            $ig = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, $iw, $ih), 7.0, 7.0)
-            $ig.Freeze()
-            $icoG.Clip = $ig
+            $ig = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, 26, 26), 6, 6)
+            $ig.Freeze(); $icoG.Clip = $ig
+        }
+        $heroG = Ctrl 'HeroClipHost'
+        if ($heroG -and $heroG.ActualWidth -gt 10) {
+            $hg = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, $heroG.ActualWidth, $heroG.ActualHeight), 10, 10)
+            $hg.Freeze(); $heroG.Clip = $hg
         }
     }
     $win.Add_Loaded({ Update-RoundedClips })
     (Ctrl 'RootClipHost').Add_SizeChanged({ Update-RoundedClips })
+    (Ctrl 'HeroClipHost').Add_SizeChanged({ Update-RoundedClips })
 
     if (Test-Path -LiteralPath $IconPath) {
-        try {
-            $icoBmp = Load-BitmapFast $IconPath 0
-            if ($icoBmp) { $win.Icon = $icoBmp; (Ctrl 'ImgTopIcon').Source = $icoBmp }
-        } catch {}
+        try { $icoBmp = Load-BitmapFast $IconPath 0; if ($icoBmp) { $win.Icon = $icoBmp; (Ctrl 'ImgTopIcon').Source = $icoBmp } } catch {}
     }
     if (Test-Path -LiteralPath $LogoPath) {
-        $logoBmp = Load-BitmapFast $LogoPath 480
+        $logoBmp = Load-BitmapFast $LogoPath 360
         if ($logoBmp) { (Ctrl 'ImgHeroLogo').Source = $logoBmp }
     }
 
     $bc            = New-Object System.Windows.Media.BrushConverter
-    $brSunsetBd    = $win.FindResource('ViceSunsetBorder')
-    $brGlassRim    = $win.FindResource('GlassRim')
-    $brCardActive  = $bc.ConvertFromString('#B4281226')
-    $brCardIdle    = $bc.ConvertFromString('#88140D1C')
-    $brTabActive   = $bc.ConvertFromString('#9E34152B')
-    $brRose        = $bc.ConvertFromString('#F05689')
-    $brGold        = $bc.ConvertFromString('#FFAE68')
+    $brSunset      = $win.FindResource('ViceSunset')
+    $brRailActive  = $bc.ConvertFromString('#1C1528')
+    $brSegActive   = $bc.ConvertFromString('#2A1F3C')
     $brWhite       = $bc.ConvertFromString('#FFFFFF')
-    $brMuted       = $bc.ConvertFromString('#D4C4CE')
-    $brSub         = $bc.ConvertFromString('#DDD0DA')
+    $brDarkInk     = $bc.ConvertFromString('#140A12')
+    $brMuted       = $bc.ConvertFromString('#A99BB3')
+    $brSub         = $bc.ConvertFromString('#DDD1E3')
+    $brGreen       = $bc.ConvertFromString('#67D49A')
+    $brGold        = $bc.ConvertFromString('#FFB168')
+    $brRose        = $bc.ConvertFromString('#EE4F84')
+    $brRed         = $bc.ConvertFromString('#FF5C6C')
     $brTrans       = [System.Windows.Media.Brushes]::Transparent
 
-    $script:ActiveTab       = 'Home'
-    $script:CatalogMods     = $null
-    $script:CatalogCount    = if (Test-Path -LiteralPath $ModsCatPath) { [regex]::Matches(([IO.File]::ReadAllText($ModsCatPath)), '"id"\s*:').Count } else { 0 }
-    $script:FilteredCatalog = @()
-    $script:InstalledItems  = @()
-    $script:ModsLoaded      = $false
-    $script:Suppress        = $false
+    $script:ActiveTab        = 'Play'
+    $script:ActiveSetSub     = 'Display'
+    $script:CatalogMods      = $null
+    $script:CatalogCount     = if (Test-Path -LiteralPath $ModsCatPath) { [regex]::Matches(([IO.File]::ReadAllText($ModsCatPath)), '"id"\s*:').Count } else { 0 }
+    $script:FilteredCatalog  = @()
+    $script:InstalledItems   = @()
+    $script:ModsLoaded       = $false
+    $script:Suppress         = $false
+    $script:CacheScanStarted = $false
 
-    # === FULL-BLEED AUTO-CROSSFADE CAROUSEL ENGINE (NEVER DISAPPEARS, NEVER LEAVES FRAME!) ===
+    # === COMPACT HERO AUTO-CAROUSEL ===
     $script:HeroSceneIdx  = [int]$s.HeroScene
     $script:FrontIsA      = $true
     $script:AutoCycleOn   = ($s.AutoCycle -ne 'Off')
     $script:AutoTickCount = 0
-    $script:AutoDurationT = 60  # 60 ticks * 100ms = 6.0 seconds per slide
+    $script:AutoDurationT = 60
     $script:SceneButtons  = @()
-
-    $imgA   = Ctrl 'ImgSlideA'; $imgB   = Ctrl 'ImgSlideB'
-    $scaleA = Ctrl 'ScaleA';    $scaleB = Ctrl 'ScaleB'
-    $progBar = Ctrl 'AutoProgressBar'
+    $imgA = Ctrl 'ImgSlideA'; $imgB = Ctrl 'ImgSlideB'; $progBar = Ctrl 'AutoProgressBar'
 
     function Rebuild-ScenePills {
         $isAr = ($s.UiLanguage -eq 'العربية')
-        $hostP = Ctrl 'ScenePillsHost'
-        $hostP.Children.Clear()
+        $hostP = Ctrl 'ScenePillsHost'; $hostP.Children.Clear()
         $btns = [System.Collections.Generic.List[object]]::new()
         for ($i = 0; $i -lt $HeroScenes.Count; $i++) {
             $sc = $HeroScenes[$i]
             $b = New-Object System.Windows.Controls.Button
             $b.Content = if ($isAr) { $sc.PillAr } else { $sc.PillEn }
-            $b.Tag = $i
-            $b.Style = $win.FindResource('SlidePillBtn')
-            $b.Margin = [System.Windows.Thickness]::new(2, 0, 2, 0)
-            $b.Height = 25
-            $b.Padding = [System.Windows.Thickness]::new(9, 0, 9, 0)
+            $b.Tag = $i; $b.Style = $win.FindResource('SlidePillBtn')
+            $b.Margin = [System.Windows.Thickness]::new(1.5, 0, 1.5, 0); $b.Height = 22
             $b.Add_Click({ param($sender, $ev); Switch-HeroSlide ([int]$sender.Tag) $true })
-            [void]$hostP.Children.Add($b)
-            $btns.Add($b)
+            [void]$hostP.Children.Add($b); $btns.Add($b)
         }
         $script:SceneButtons = @($btns)
         Highlight-ScenePills
@@ -1910,78 +2493,46 @@ try {
     function Highlight-ScenePills {
         for ($i = 0; $i -lt $script:SceneButtons.Count; $i++) {
             $b = $script:SceneButtons[$i]
-            if ($i -eq $script:HeroSceneIdx) {
-                $b.Background  = $bc.ConvertFromString('#CC38172E')
-                $b.BorderBrush = $brGold
-                $b.Foreground  = $brWhite
-            } else {
-                $b.Background  = $bc.ConvertFromString('#7A130D1B')
-                $b.BorderBrush = $bc.ConvertFromString('#28FFFFFF')
-                $b.Foreground  = $brMuted
-            }
+            if ($i -eq $script:HeroSceneIdx) { $b.Background = $brSunset; $b.Foreground = $brDarkInk; $b.FontWeight = 'Black' }
+            else { $b.Background = $bc.ConvertFromString('#990E0A16'); $b.Foreground = $brSub; $b.FontWeight = 'SemiBold' }
         }
     }
 
-    function Start-KenBurns($scaleObj) {
-        $anim = New-Object System.Windows.Media.Animation.DoubleAnimation
-        $anim.From = 1.00; $anim.To = 1.045
-        $anim.Duration = [System.Windows.Duration]::new([TimeSpan]::FromSeconds(6.8))
-        $anim.EasingFunction = New-Object System.Windows.Media.Animation.SineEase
-        $scaleObj.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $anim)
-        $scaleObj.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $anim)
-    }
-
-    function Switch-HeroSlide([int]$idx, [bool]$animate = $true) {
-        $newIdx = (($idx % $HeroScenes.Count) + $HeroScenes.Count) % $HeroScenes.Count
-        $script:HeroSceneIdx  = $newIdx
-        $script:AutoTickCount = 0
-        $s.HeroScene = [string]$newIdx
-        $sc   = $HeroScenes[$newIdx]
-        $bmp  = Load-BitmapFast (Join-Path $Assets $sc.File) 1280
-        if ($bmp) {
-            $valign = if ($sc.AlignY -eq 'Center') { [System.Windows.VerticalAlignment]::Center } else { [System.Windows.VerticalAlignment]::Top }
-            if (-not $animate -or $null -eq $imgA.Source) {
-                $imgA.VerticalAlignment = $valign
-                $imgA.Source = $bmp
-                $imgA.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null); $imgA.Opacity = 1.0
-                $imgB.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null); $imgB.Opacity = 0.0
-                $script:FrontIsA = $true
-                Start-KenBurns $scaleA
-            } else {
-                $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(750))
-                $fadeIn  = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, $dur)
-                $fadeOut = New-Object System.Windows.Media.Animation.DoubleAnimation(1.0, 0.0, $dur)
-                if ($script:FrontIsA) {
-                    $imgB.VerticalAlignment = $valign; $imgB.Source = $bmp
-                    Start-KenBurns $scaleB
-                    $imgB.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeIn)
-                    $imgA.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeOut)
-                    $script:FrontIsA = $false
-                } else {
-                    $imgA.VerticalAlignment = $valign; $imgA.Source = $bmp
-                    Start-KenBurns $scaleA
-                    $imgA.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeIn)
-                    $imgB.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeOut)
-                    $script:FrontIsA = $true
-                }
-            }
+    function Switch-HeroSlide([int]$nextIdx, [bool]$animate = $true) {
+        if ($HeroScenes.Count -eq 0) { return }
+        $nextIdx = (($nextIdx % $HeroScenes.Count) + $HeroScenes.Count) % $HeroScenes.Count
+        $script:HeroSceneIdx = $nextIdx; $s.HeroScene = [string]$nextIdx; $script:AutoTickCount = 0
+        $sc = $HeroScenes[$nextIdx]
+        $bmp = Load-BitmapFast (Join-Path $Assets $sc.File) 960
+        $inImg  = if ($script:FrontIsA) { $imgB } else { $imgA }
+        $outImg = if ($script:FrontIsA) { $imgA } else { $imgB }
+        $script:FrontIsA = -not $script:FrontIsA
+        if ($bmp) { $inImg.Source = $bmp }
+        $inImg.VerticalAlignment = if ($sc.AlignY -eq 'Center') { [System.Windows.VerticalAlignment]::Center } else { [System.Windows.VerticalAlignment]::Top }
+        if ($animate -and -not $SmokeTest -and -not $CaptureOut) {
+            $fadeIn  = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(420)))
+            $fadeOut = New-Object System.Windows.Media.Animation.DoubleAnimation(1.0, 0.0, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(420)))
+            $inImg.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeIn)
+            $outImg.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fadeOut)
+        } else {
+            $inImg.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
+            $outImg.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
+            $inImg.Opacity = 1.0; $outImg.Opacity = 0.0
         }
         $isAr = ($s.UiLanguage -eq 'العربية')
         (Ctrl 'TxtHeroTitle').Text = if ($isAr) { $sc.TitleAr } else { $sc.TitleEn }
         Highlight-ScenePills
     }
 
-    # Automatic smooth slideshow timer (runs cleanly on WPF Dispatcher, pauses when user toggles pause)
     $script:SlideTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:SlideTimer.Interval = [TimeSpan]::FromMilliseconds(100)
     $script:SlideTimer.Add_Tick({
-        if (-not $script:AutoCycleOn) { return }
+        if (-not $script:AutoCycleOn -or $script:ActiveTab -ne 'Play') { return }
         $script:AutoTickCount++
-        $parentW = if ($progBar.Parent -and $progBar.Parent.ActualWidth -gt 10) { $progBar.Parent.ActualWidth } else { 320.0 }
-        $progBar.Width = [math]::Min($parentW, ($script:AutoTickCount / [double]$script:AutoDurationT) * $parentW)
-        if ($script:AutoTickCount -ge $script:AutoDurationT) {
-            Switch-HeroSlide ($script:HeroSceneIdx + 1) $true
-        }
+        $parent = $progBar.Parent
+        $maxW = if ($parent -and $parent.ActualWidth -gt 10) { $parent.ActualWidth } else { 220.0 }
+        $progBar.Width = [math]::Min($maxW, $maxW * ($script:AutoTickCount / [double]$script:AutoDurationT))
+        if ($script:AutoTickCount -ge $script:AutoDurationT) { Switch-HeroSlide ($script:HeroSceneIdx + 1) $true }
     })
 
     (Ctrl 'BtnScenePrev').Add_Click({ Switch-HeroSlide ($script:HeroSceneIdx - 1) $true })
@@ -1990,193 +2541,293 @@ try {
         $script:AutoCycleOn = -not $script:AutoCycleOn
         $s.AutoCycle = if ($script:AutoCycleOn) { 'On' } else { 'Off' }
         (Ctrl 'BtnAutoToggle').Content = if ($script:AutoCycleOn) { '❚❚' } else { '▶' }
-        if (-not $script:AutoCycleOn) { $progBar.Width = 0 }
+        if ($script:AutoCycleOn) { $script:SlideTimer.Start() } else { $script:SlideTimer.Stop() }
     })
 
-    # === STRICT SINGLE-LANGUAGE COMBOBOX POPULATION ===
-    foreach ($ul in $UiLanguageChoices) { [void](Ctrl 'CbUiLanguage').Items.Add($ul) }
+    # === LOCALIZED COMBOBOX HELPERS ===
+    function Find-SpecIndex($specs, [string]$key) {
+        for ($i = 0; $i -lt $specs.Count; $i++) { if ($specs[$i].Key -eq $key) { return $i } }
+        0
+    }
 
-    function Find-SpecIndex($specList, [string]$key) {
-        for ($i = 0; $i -lt $specList.Count; $i++) { if ($specList[$i].Key -eq $key) { return $i } }
-        return 0
+    function Populate-Combo($cb, $specs, [string]$selectedKey, [bool]$isAr) {
+        if (-not $cb) { return }
+        $cb.Items.Clear()
+        foreach ($item in $specs) { [void]$cb.Items.Add($(if ($isAr) { $item.Ar } else { $item.En })) }
+        $cb.SelectedIndex = Find-SpecIndex $specs $selectedKey
     }
 
     function Populate-LocalizedCombos {
-        $isAr = ($s.UiLanguage -eq 'العربية')
-        $prevSup = $script:Suppress; $script:Suppress = $true
+        $prev = $script:Suppress; $script:Suppress = $true
         try {
+            $isAr = ($s.UiLanguage -eq 'العربية')
+            $cbLang = Ctrl 'CbUiLanguage'
+            if ($cbLang.Items.Count -eq 0) { foreach ($u in $UiLanguageChoices) { [void]$cbLang.Items.Add($u) } }
+            $cbLang.SelectedItem = $s.UiLanguage
+
             foreach ($k in $LocalizedChoiceSpecs.Keys) {
                 $cb = Ctrl "Cb$k"
-                $specs = $LocalizedChoiceSpecs[$k]
-                $cb.Items.Clear()
-                foreach ($sp in $specs) { [void]$cb.Items.Add($(if ($isAr) { [string]$sp.Ar } else { [string]$sp.En })) }
-                $cb.SelectedIndex = Find-SpecIndex $specs ([string]$s[$k])
+                if ($cb) { Populate-Combo $cb $LocalizedChoiceSpecs[$k] ([string]$s[$k]) $isAr }
             }
-            $cbCat = Ctrl 'CbModCat'
-            $curCatIdx = if ($cbCat.SelectedIndex -ge 0 -and $cbCat.SelectedIndex -lt $ModCategorySpecs.Count) { $cbCat.SelectedIndex } else { 0 }
+            # Sync quick play-page mirrors
+            Populate-Combo (Ctrl 'CbQuickRes') $LocalizedChoiceSpecs['Resolution']     ([string]$s.Resolution)     $isAr
+            Populate-Combo (Ctrl 'CbQuickUp')  $LocalizedChoiceSpecs['Upscaler']       ([string]$s.Upscaler)       $isAr
+            Populate-Combo (Ctrl 'CbQuickUpQ') $LocalizedChoiceSpecs['UpscaleQuality'] ([string]$s.UpscaleQuality) $isAr
+            Populate-Combo (Ctrl 'CbQuickFg')  $LocalizedChoiceSpecs['FrameGen']       ([string]$s.FrameGen)       $isAr
+            Populate-Combo (Ctrl 'CbQuickFps') $LocalizedChoiceSpecs['FrameRate']      ([string]$s.FrameRate)      $isAr
+
+            $cbCat = Ctrl 'CbModCat'; $oldCat = if ($cbCat.SelectedIndex -ge 0) { $cbCat.SelectedIndex } else { 0 }
             $cbCat.Items.Clear()
-            foreach ($sp in $ModCategorySpecs) { [void]$cbCat.Items.Add($(if ($isAr) { [string]$sp.Ar } else { [string]$sp.En })) }
-            $cbCat.SelectedIndex = $curCatIdx
-        } finally { $script:Suppress = $prevSup }
+            foreach ($mc in $ModCategorySpecs) { [void]$cbCat.Items.Add($(if ($isAr) { $mc.Ar } else { $mc.En })) }
+            $cbCat.SelectedIndex = [math]::Min($oldCat, $ModCategorySpecs.Count - 1)
+        } finally { $script:Suppress = $prev }
     }
 
-    # Switch between Home (clear top art + frosted bottom glass) and Mods/Settings (full-window frosted glass over live art — artwork NEVER disappears!)
-    $script:CacheScanStarted = $false
-    $script:CacheScanTask    = $null
-
     function Start-AsyncCacheSizeScan {
-        if ($script:CacheScanStarted -or $SmokeTest -or $CaptureOut) { return }
-        if ($null -ne $script:CachedCacheMB) { return }
+        if ($script:CacheScanStarted -or $null -ne $script:CachedCacheMB -or $SmokeTest -or $CaptureOut) { return }
         if (-not (Test-Path -LiteralPath $CacheDir)) { $script:CachedCacheMB = 0.0; return }
         $script:CacheScanStarted = $true
-        $dirPath = $CacheDir
-        $disp    = $win.Dispatcher
-        $script:CacheScanTask = [System.Threading.Tasks.Task]::Run([Action]{
-            $sum = [int64]0
+        $disp = $win.Dispatcher; $dirCopy = $CacheDir
+        [void][System.Threading.ThreadPool]::QueueUserWorkItem({
             try {
-                $di = New-Object System.IO.DirectoryInfo($dirPath)
+                $sum = [int64]0
+                $di = New-Object System.IO.DirectoryInfo($dirCopy)
                 foreach ($f in $di.EnumerateFiles('*', [System.IO.SearchOption]::AllDirectories)) { $sum += $f.Length }
-            } catch {}
-            $mb = [math]::Round($sum / 1MB, 1)
-            try {
+                $mb = [math]::Round($sum / 1MB, 1)
                 [void]$disp.BeginInvoke([Action]{
                     $script:CachedCacheMB = $mb
                     $isArNow = ($s.UiLanguage -eq 'العربية')
-                    (Ctrl 'StatCache').Text = if ($mb -gt 0) {
-                        if ($isArNow) { "$mb ميجابايت" } else { "$mb MB" }
-                    } else {
-                        if ($isArNow) { 'فارغ' } else { 'Empty (0 MB)' }
-                    }
+                    (Ctrl 'StatCache').Text = if ($mb -gt 0) { if ($isArNow) { "$mb ميجابايت" } else { "$mb MB" } } else { if ($isArNow) { 'فارغ' } else { 'Empty (0 MB)' } }
                 })
             } catch {}
         })
     }
 
-    function Set-FrostProfile([bool]$fullWindowFrost) {
-        $mask  = Ctrl 'FrostMask'
-        $shade = Ctrl 'ShadeBrush'
-        $blur  = Ctrl 'FrostBlur'
-        if ($fullWindowFrost) {
-            if ($blur) { $blur.Radius = 18 }
-            $mask.GradientStops[0].Color = [System.Windows.Media.Color]::FromArgb(255,255,255,255)
-            $mask.GradientStops[1].Color = [System.Windows.Media.Color]::FromArgb(255,255,255,255)
-            $mask.GradientStops[2].Color = [System.Windows.Media.Color]::FromArgb(255,255,255,255)
-            $shade.GradientStops[0].Color = [System.Windows.Media.Color]::FromArgb(196,14,9,20)
-            $shade.GradientStops[1].Color = [System.Windows.Media.Color]::FromArgb(204,14,9,20)
-            $shade.GradientStops[2].Color = [System.Windows.Media.Color]::FromArgb(212,14,9,20)
-        } else {
-            if ($blur) { $blur.Radius = 24 }
-            $mask.GradientStops[0].Color = [System.Windows.Media.Color]::FromArgb(34,255,255,255)
-            $mask.GradientStops[1].Color = [System.Windows.Media.Color]::FromArgb(0,255,255,255)
-            $mask.GradientStops[2].Color = [System.Windows.Media.Color]::FromArgb(0,255,255,255)
-            $shade.GradientStops[0].Color = [System.Windows.Media.Color]::FromArgb(102,14,9,20)
-            $shade.GradientStops[1].Color = [System.Windows.Media.Color]::FromArgb(8,14,9,20)
-            $shade.GradientStops[2].Color = [System.Windows.Media.Color]::FromArgb(0,14,9,20)
+    function Switch-SettingsSub([string]$sub) {
+        $script:ActiveSetSub = $sub
+        foreach ($pair in @(@('Display','SubSetDisplay','BtnSetDisplay'),@('Upscale','SubSetUpscale','BtnSetUpscale'),@('Quality','SubSetQuality','BtnSetQuality'),@('Controls','SubSetControls','BtnSetControls'),@('Engine','SubSetEngine','BtnSetEngine'))) {
+            $on = ($sub -eq $pair[0])
+            (Ctrl $pair[1]).Visibility = if ($on) { 'Visible' } else { 'Collapsed' }
+            $b = Ctrl $pair[2]
+            $b.Background = if ($on) { $brSegActive } else { $brTrans }
+            $b.Foreground = if ($on) { $brWhite } else { $brMuted }
         }
     }
 
     function Switch-Tab([string]$tab) {
         $script:ActiveTab = $tab
-        (Ctrl 'ViewHome').Visibility     = if ($tab -eq 'Home')     { 'Visible' } else { 'Collapsed' }
-        (Ctrl 'ViewMods').Visibility     = if ($tab -eq 'Mods')     { 'Visible' } else { 'Collapsed' }
-        (Ctrl 'ViewSettings').Visibility = if ($tab -eq 'Settings') { 'Visible' } else { 'Collapsed' }
-        Set-FrostProfile ($tab -ne 'Home')
-
-        # Pause background Ken-Burns/carousel timer outside Home so Settings & Mods have 0 background UI ticks!
-        if ($tab -eq 'Home') {
+        foreach ($pair in @(@('Play','ViewPlay','BtnNavPlay'),@('Settings','ViewSettings','BtnNavSettings'),@('Mods','ViewMods','BtnNavMods'),@('System','ViewSystem','BtnNavSystem'))) {
+            $on = ($tab -eq $pair[0])
+            (Ctrl $pair[1]).Visibility = if ($on) { 'Visible' } else { 'Collapsed' }
+            $b = Ctrl $pair[2]
+            $b.Background = if ($on) { $brRailActive } else { $brTrans }
+            $b.Foreground = if ($on) { $brWhite } else { $brMuted }
+        }
+        if ($tab -eq 'Play') {
             if ($script:AutoCycleOn -and -not $SmokeTest -and -not $CaptureOut) { $script:SlideTimer.Start() }
         } else {
             try { $script:SlideTimer.Stop() } catch {}
         }
-
-        foreach ($pair in @(@('Home','BtnTabHome'),@('Mods','BtnTabMods'),@('Settings','BtnTabSettings'))) {
-            $b = Ctrl $pair[1]
-            if ($tab -eq $pair[0]) { $b.Background = $brTabActive; $b.BorderBrush = $brSunsetBd; $b.Foreground = $brWhite }
-            else { $b.Background = $brTrans; $b.BorderBrush = $brTrans; $b.Foreground = $brMuted }
-        }
         if ($tab -eq 'Mods' -and -not $script:ModsLoaded) {
             $script:ModsLoaded = $true
-            if ($null -eq $script:CatalogMods) {
-                $script:CatalogMods = @(Load-ModsCatalog)
-                $script:CatalogCount = $script:CatalogMods.Count
-            }
+            if ($null -eq $script:CatalogMods) { $script:CatalogMods = @(Load-ModsCatalog); $script:CatalogCount = $script:CatalogMods.Count }
             Refresh-ModsUI
-        } elseif ($tab -eq 'Settings') {
-            # Instant non-blocking UI update (<5 ms) + single off-thread cache size scan!
+        } elseif ($tab -eq 'System') {
             Refresh-Storage $false
             Start-AsyncCacheSizeScan
         }
+        Update-PageHeader
+    }
+
+    function Update-PageHeader {
+        $isAr = ($s.UiLanguage -eq 'العربية')
+        $warm = Test-CachePresent
+        if ($isAr) {
+            switch ($script:ActiveTab) {
+                'Play'     { (Ctrl 'TxtPageTitle').Text = if ($warm) { 'جاهز للعب' } else { 'تشغيل اللعبة' }; (Ctrl 'TxtPageSub').Text = "بطاقة الرسوميات ($($hw.VramGB) جيجابايت) · الذاكرة العشوائية $($hw.RamGB) جيجابايت · جاهزية $($hw.Score)%" }
+                'Settings' { (Ctrl 'TxtPageTitle').Text = 'الإعدادات'; (Ctrl 'TxtPageSub').Text = 'جميع الخيارات منظّمة ومشروحة بوضوح — تُطبّق تلقائياً عند التشغيل القادم.' }
+                'Mods'     { (Ctrl 'TxtPageTitle').Text = 'المودات والإضافات'; (Ctrl 'TxtPageSub').Text = 'ثبّت أي مود بضغطة واحدة، أو اضغط الزر الثاني عشر العلوي داخل اللعبة لإدارتها فورياً.' }
+                'System'   { (Ctrl 'TxtPageTitle').Text = 'النظام والصيانة'; (Ctrl 'TxtPageSub').Text = 'فحص العتاد والمكتبات الرسومية والاختصارات وحالة ذاكرة التخزين المؤقت.' }
+            }
+        } else {
+            switch ($script:ActiveTab) {
+                'Play'     { (Ctrl 'TxtPageTitle').Text = if ($warm) { 'Ready to play' } else { 'Play' }; (Ctrl 'TxtPageSub').Text = "$($hw.ShortGpu) · $($hw.VramGB) GB video memory · $($hw.RamGB) GB RAM" }
+                'Settings' { (Ctrl 'TxtPageTitle').Text = 'Settings'; (Ctrl 'TxtPageSub').Text = 'Organized, plain-English controls — changes apply on next launch (press F10 in game for live edits).' }
+                'Mods'     { (Ctrl 'TxtPageTitle').Text = 'Mods'; (Ctrl 'TxtPageSub').Text = '1-click community catalog & local mod manager — press F12 in game to toggle mods live.' }
+                'System'   { (Ctrl 'TxtPageTitle').Text = 'System'; (Ctrl 'TxtPageSub').Text = 'Hardware diagnostics, upscaler SDK status, desktop shortcuts, logs, and shader cache.' }
+            }
+        }
+    }
+
+    function Update-VramFitUI {
+        $isAr = ($s.UiLanguage -eq 'العربية')
+        $fit = Measure-VramFit $hw $s
+        $trackW = (Ctrl 'VramTrackGrid').ActualWidth
+        if ($trackW -lt 100) { $trackW = 730.0 }
+        $scale = [math]::Max($fit.EstGB, $fit.TotalGB)
+        if ($scale -le 0) { $scale = 12.0 }
+
+        $bwBase  = [math]::Max(12, [math]::Round($trackW * ($fit.BaseGB  / $scale)))
+        $bwRes   = [math]::Max(0,  [math]::Round($trackW * ($fit.ResGB   / $scale)))
+        $bwExtra = [math]::Max(0,  [math]::Round($trackW * ($fit.ExtraGB / $scale)))
+        (Ctrl 'BarVramBase').Width  = $bwBase
+        (Ctrl 'BarVramRes').Width   = $bwRes
+        (Ctrl 'BarVramExtra').Width = $bwExtra
+        $totFillW = [math]::Min($trackW, $bwBase + $bwRes + $bwExtra)
+        $barStack = Ctrl 'VramBarStack'
+        if ($barStack) {
+            $vg = New-Object System.Windows.Media.RectangleGeometry([System.Windows.Rect]::new(0, 0, [math]::Max(8, $totFillW), 8), 4, 4)
+            $vg.Freeze(); $barStack.Clip = $vg
+        }
+        $tickX = [math]::Min($trackW - 4, [math]::Round($trackW * ($fit.BudgetGB / $scale)))
+        (Ctrl 'VramLimitTick').Margin = [System.Windows.Thickness]::new($tickX, 0, 0, 0)
+
+        $barColor = switch ($fit.Verdict) { 'over' { $brRed } 'tight' { $brGold } default { $brGreen } }
+        (Ctrl 'TxtVramUsage').Foreground = $barColor
+        if ($isAr) {
+            (Ctrl 'LblVramFit').Text   = 'تقدير ذاكرة الرسوميات'
+            (Ctrl 'TxtVramUsage').Text = "$($fit.EstGB) / $($fit.BudgetGB) جيجابايت متاحة"
+            (Ctrl 'TxtLegBase').Text   = "الأساس $($fit.BaseGB)"
+            (Ctrl 'TxtLegRes').Text    = "الدقة $($fit.ResGB)"
+            (Ctrl 'TxtLegExtra').Text  = "الميزات $($fit.ExtraGB)"
+            (Ctrl 'TxtVramHint').Text  = if ($fit.Verdict -eq 'over') { 'الاستهلاك يتجاوز الحد الآمن' } elseif ($fit.Verdict -eq 'tight') { 'الهامش المتبقي ضيّق' } else { 'مناسب ومستقر لبطاقتك' }
+            (Ctrl 'BtnTrimFit').Content = 'تقليص تلقائي'
+            (Ctrl 'BtnUndoFit').Content = 'تراجع'
+        } else {
+            (Ctrl 'LblVramFit').Text   = 'Approx. VRAM fit'
+            (Ctrl 'TxtVramUsage').Text = "$($fit.EstGB) / $($fit.BudgetGB) GB usable"
+            (Ctrl 'TxtLegBase').Text   = "Base $($fit.BaseGB) GB"
+            (Ctrl 'TxtLegRes').Text    = "Resolution $($fit.ResGB) GB"
+            (Ctrl 'TxtLegExtra').Text  = "Features $($fit.ExtraGB) GB"
+            (Ctrl 'TxtVramHint').Text  = if ($fit.Verdict -eq 'over') { 'Exceeds safe usable VRAM' } elseif ($fit.Verdict -eq 'tight') { 'Tight VRAM headroom' } else { 'Fits comfortably' }
+            (Ctrl 'BtnTrimFit').Content = 'Trim to fit'
+            (Ctrl 'BtnUndoFit').Content = 'Undo'
+        }
+        (Ctrl 'TxtVramHint').Foreground = $barColor
+        (Ctrl 'BtnTrimFit').Visibility = if ($fit.CanTrim -and $null -eq $script:TrimUndoState) { 'Visible' } else { 'Collapsed' }
+        (Ctrl 'BtnUndoFit').Visibility = if ($null -ne $script:TrimUndoState) { 'Visible' } else { 'Collapsed' }
     }
 
     function Apply-UiStrings {
         $isAr = ($s.UiLanguage -eq 'العربية')
         (Ctrl 'MainGrid').FlowDirection = if ($isAr) { [System.Windows.FlowDirection]::RightToLeft } else { [System.Windows.FlowDirection]::LeftToRight }
+        # Mirror inset page top-start corner cleanly for RTL vs LTR
+        $cp = Ctrl 'ContentPageBorder'
+        $cp.CornerRadius    = if ($isAr) { [System.Windows.CornerRadius]::new(0, 12, 0, 0) } else { [System.Windows.CornerRadius]::new(12, 0, 0, 0) }
+        $cp.BorderThickness = if ($isAr) { [System.Windows.Thickness]::new(0, 1, 1, 0) } else { [System.Windows.Thickness]::new(1, 1, 0, 0) }
+
         $catCnt = if ($null -ne $script:CatalogMods) { $script:CatalogMods.Count } else { $script:CatalogCount }
+        (Ctrl 'TxtNavModsPill').Text = "$catCnt"
+        (Ctrl 'TxtVersionPill').Text = if ($isAr) { 'الإصدار 1.3.0' } else { $Version }
         $sc = $HeroScenes[$script:HeroSceneIdx]
 
         if ($isAr) {
-            $win.Title                        = 'مشغّل فايس كور'
-            (Ctrl 'TxtBrand').Text            = 'فايس كور'
-            (Ctrl 'BtnTabHome').Content       = 'الرئيسية'
-            (Ctrl 'BtnTabMods').Content       = "المودات ($catCnt)"
-            (Ctrl 'BtnTabSettings').Content   = 'الإعدادات'
-            (Ctrl 'BtnTopShortcut').Content   = '+ اختصار سطح المكتب'
-            (Ctrl 'TxtHeroTitle').Text        = $sc.TitleAr
-            (Ctrl 'LblGameFolder').Text       = 'مجلد اللعبة:'
-            (Ctrl 'BtnBrowse').Content        = 'اختر المجلد...'
-            (Ctrl 'P1Tag').Text               = 'مقترح 1 · أعلى إطارات حقيقية'
-            (Ctrl 'P1Title').Text             = 'أداء حقيقي · تتبع أشعة ذكي'
-            (Ctrl 'P1Spec').Text              = 'دقة فائقة · تظليل متغير · بدون توليد · إطارات مفتوحة'
-            (Ctrl 'P1Desc').Text              = 'مقترحنا الأول لأعلى إطارات حقيقية: يحافظ على الإضاءة والانعكاسات مع التظليل المتغير والشيدرات المطوّرة.'
-            (Ctrl 'P2Tag').Text               = 'مقترح 2 · جودة وسلاسة فائقة'
-            (Ctrl 'P2Title').Text             = 'جودة كاملة · سلاسة مضاعفة'
-            (Ctrl 'P2Spec').Text              = 'جودة عالية · تتبع أشعة كامل · مضاعفة ناعمة'
-            (Ctrl 'P2Desc').Text              = 'مقترحنا الثاني لأقصى جمال بصري: تتبع أشعة كامل بنسبة 100% مع مضاعفة إطارات غير متزامنة ناعمة.'
-            (Ctrl 'P3Tag').Text               = 'تحكم يدوي كامل'
-            (Ctrl 'P3Title').Text             = 'مخصّص · إعداداتك الخاصة'
-            (Ctrl 'P3Desc').Text              = 'اضغط لفتح الإعدادات وتخصيص الدقة ومحرك رفع الدقة وتتبع الأشعة وتوليد الإطارات كما تشاء.'
-            (Ctrl 'ChkArabicMod').Content     = 'تعريب اللعبة المدمج'
-            (Ctrl 'ChkOverlay').Content       = 'عداد الإطارات'
-            (Ctrl 'ChkSkipIntro').Content     = 'تخطي المقدمة'
-            (Ctrl 'BtnKeys').Content          = 'اختصارات اللعب'
-            (Ctrl 'ModSecTitle').Text         = 'مكتبة المودات والإضافات'
-            (Ctrl 'ChkEnableMods').Content    = 'تفعيل المودات عند التشغيل'
-            (Ctrl 'TxtModGuide').Text         = 'دليل سريع: اختر أي مود للتثبيت المباشر، وأثناء اللعب اضغط الزر الثاني عشر العلوي لفتح قائمة المودات وتفعيل أو تشغيل أي مود فوراً.'
-            (Ctrl 'BtnAddLocalMod').Content   = '+ إضافة مود من جهازك'
-            (Ctrl 'BtnOpenModsDir').Content   = 'فتح مجلد المودات'
-            (Ctrl 'LblCatalogMods').Text      = "المودات المتوفرة ($catCnt)"
-            (Ctrl 'LblInstalledMods').Text    = 'المودات المثبّتة لديك'
-            (Ctrl 'BtnModInstall').Content    = '⬇ تثبيت المود المحدد'
-            (Ctrl 'BtnModOpenUrl').Content    = 'صفحة المطور'
-            (Ctrl 'BtnModSyncPw').Content     = 'تحديث القائمة'
-            (Ctrl 'BtnModToggle').Content     = 'تفعيل / تعطيل'
-            (Ctrl 'BtnModRemove').Content     = 'حذف'
-            (Ctrl 'BtnModRefresh').Content    = 'تحديث'
-            (Ctrl 'LblStatCache').Text        = 'حجم ذاكرة التخزين المؤقت'
+            $win.Title                         = 'مشغّل فايس كور'
+            (Ctrl 'TxtBrand').Text             = 'فايس كور'
+            (Ctrl 'LblNavPlay').Text           = 'تشغيل'
+            (Ctrl 'LblNavSettings').Text       = 'الإعدادات'
+            (Ctrl 'LblNavMods').Text           = 'المودات'
+            (Ctrl 'LblNavSystem').Text         = 'النظام'
+            (Ctrl 'LblRailShortcut').Text      = 'اختصار سطح المكتب'
+            (Ctrl 'TxtRailGpu').Text           = "البطاقة ($($hw.VramGB) جيجابايت)"
+            (Ctrl 'TxtRailScore').Text         = "$($hw.Score)%"
+            (Ctrl 'TxtRailSub').Text           = "$($hw.TierAr) · $($hw.RamGB) جيجابايت رام"
+            (Ctrl 'TxtHeroTitle').Text         = $sc.TitleAr
+            (Ctrl 'LblGameFolder').Text        = 'مجلد اللعبة'
+            (Ctrl 'BtnBrowse').Content         = 'اختر المجلد...'
+            (Ctrl 'LblQuickCardTitle').Text    = 'الإعدادات السريعة'
+            (Ctrl 'BtnAllSettings').Content    = 'جميع الإعدادات ←'
+            (Ctrl 'LblQuickPreset').Text       = 'النمط السريع'
+            (Ctrl 'LblQuickConsole').Text      = 'ملف الكونسول'
+            (Ctrl 'HintQuickConsole').Text     = 'سيريس إس يستهلك ذاكرة أقل وأسرع. سيريس إكس يعرض تفاصيل أعلى.'
+            (Ctrl 'BtnConS').Content           = 'سيريس إس'
+            (Ctrl 'BtnConX').Content           = 'سيريس إكس'
+            (Ctrl 'BtnPreset1').Content        = 'متوازن'
+            (Ctrl 'BtnPresetPerf').Content     = 'أقصى أداء'
+            (Ctrl 'BtnPreset2').Content        = 'سلاسة مضاعفة'
+            (Ctrl 'BtnPresetCustom').Content   = 'مخصّص'
+            (Ctrl 'LblQuickDisplay').Text      = 'الدقة ومحرك رفع الدقة'
+            (Ctrl 'HintQuickDisplay').Text     = 'اختر دقة الشاشة وتقنية رفع الدقة المناسبة لبطاقتك.'
+            (Ctrl 'LblQuickFg').Text           = 'توليد الإطارات وخيارات سريعة'
+            (Ctrl 'ChkArabicMod').Content      = 'تعريب اللعبة المدمج'
+            (Ctrl 'ChkOverlay').Content        = 'عداد الإطارات'
+            (Ctrl 'ChkSkipIntro').Content      = 'تخطي المقدمة'
+            (Ctrl 'BtnKeys').Content           = 'اختصارات اللعب'
+
+            # Settings Sub-Tabs
+            (Ctrl 'BtnSetDisplay').Content     = 'العرض'
+            (Ctrl 'BtnSetUpscale').Content     = 'رفع الدقة والإطارات'
+            (Ctrl 'BtnSetQuality').Content     = 'الجودة والعالم'
+            (Ctrl 'BtnSetControls').Content    = 'التحكم والتعريب'
+            (Ctrl 'BtnSetEngine').Content      = 'المحرك والمتقدم'
+            (Ctrl 'BtnResetOptimal').Content   = 'إعادة المثالي'
+
+            # Settings Labels + Plain 1-Line Arabic Descriptions (ZERO A-Z letters!)
+            (Ctrl 'LblRes').Text         = 'دقة العرض';                 (Ctrl 'DescRes').Text         = 'دقة الصورة النهائية على شاشتك. دقة 1080 أخف على بطاقات 8 جيجابايت.'
+            (Ctrl 'LblWin').Text         = 'نمط النافذة';               (Ctrl 'DescWin').Text         = 'ملء الشاشة بلا حدود يعطي تبديلاً سريعاً وسلاسة عالية.'
+            (Ctrl 'LblFps').Text         = 'حد الإطارات';               (Ctrl 'DescFps').Text         = 'مفتوحة لأعلى سلاسة، أو ثبّت رقماً لتخفيف حرارة البطاقة.'
+            (Ctrl 'LblVSync').Text       = 'المزامنة العمودية';         (Ctrl 'DescVSync').Text       = 'تمنع تقطّع الصورة الأفقي لكنها قد تضيف تأخيراً بسيطاً في التحكم.'
+            (Ctrl 'LblTearing').Text     = 'السماح بالتمزق الفوري';     (Ctrl 'DescTearing').Text     = 'يقلل تأخير الاستجابة للشاشات السريعة. أوقفه إذا ظهرت خطوط أفقية.'
+            (Ctrl 'LblPacing').Text      = 'تنظيم توقيت الإطارات';      (Ctrl 'DescPacing').Text      = 'يوزّع الإطارات بتوقيت متساوٍ لتقليل التقطيع اللحظي.'
+            (Ctrl 'LblOverlayRow').Text  = 'عداد الإطارات والأداء';     (Ctrl 'DescOverlayRow').Text  = 'يعرض الإطارات وزمن الإطار واستهلاك الذاكرة أثناء اللعب.'
+            (Ctrl 'LblHideBanner').Text  = 'إخفاء شريط الشيدرات';       (Ctrl 'DescHideBanner').Text  = 'يُخفي شريط التقدّم العلوي مع استمرار التحضير في الخلفية.'
+
+            (Ctrl 'LblUp').Text          = 'محرك رفع الدقة';            (Ctrl 'DescUp').Text          = 'تلقائي يختار التقنية الأفضل والأسرع لبطاقة الرسوميات لديك.'
+            (Ctrl 'LblUpQ').Text         = 'جودة رفع الدقة';            (Ctrl 'DescUpQ').Text         = 'متوازن يعطي أفضل توازن بين الوضوح العالي وزيادة الإطارات.'
+            (Ctrl 'LblFg').Text          = 'توليد ومضاعفة الإطارات';    (Ctrl 'DescFg').Text          = 'يضاعف سلاسة الحركة بإنشاء إطارات وسيطة ناعمة بين الإطارات الحقيقية.'
+            (Ctrl 'LblLat').Text         = 'تقليل تأخير الاستجابة';     (Ctrl 'DescLat').Text         = 'تلقائي يفعّل تقليل التأخير الآمن والمناسب لنوع بطاقتك.'
+            (Ctrl 'LblSharp').Text       = 'حدة ووضوح الصورة';          (Ctrl 'DescSharp').Text       = 'يعزّز تفاصيل الخامات والحواف بعد رفع الدقة.'
+            (Ctrl 'LblDlssPreset').Text  = 'نموذج ترقية إنفيديا';       (Ctrl 'DescDlssPreset').Text  = 'يحدّد نموذج الذكاء الاصطناعي لبطاقات إنفيديا. اتركه تلقائياً إن لم تكن متأكداً.'
+            (Ctrl 'LblDlss5').Text       = 'التصيير العصبي المتقدم';    (Ctrl 'DescDlss5').Text       = 'تحسين بصري عصبي تجريبي لبطاقات إنفيديا (يستهلك ذاكرة إضافية).'
+            (Ctrl 'LblDlssgSm86').Text   = 'مضاعفة إطارات الجيل 20 و30'; (Ctrl 'DescDlssgSm86').Text   = 'جسر اختياري لتشغيل مضاعفة الإطارات على بطاقات إنفيديا الأقدم.'
+            (Ctrl 'LblOptiScaler').Text  = 'جسر ترقية وتوليد الإطارات'; (Ctrl 'DescOptiScaler').Text  = 'يحمّل أداة الجسر تلقائياً من مجلد الأدوات قبل بدء الرسوميات.'
+
+            (Ctrl 'LblCon').Text         = 'ملف الكونسول';              (Ctrl 'DescCon').Text         = 'سيريس إس موصى به لمعظم البطاقات؛ سيريس إكس لبطاقات 16 جيجابايت فأعلى.'
+            (Ctrl 'LblRt').Text          = 'جودة تتبع الأشعة والظلال';  (Ctrl 'DescRt').Text          = 'تتبع الأشعة الذكي يحافظ على الإضاءة والانعكاسات مع رفع الإطارات.'
+            (Ctrl 'LblTex').Text         = 'دقة الخامات';               (Ctrl 'DescTex').Text         = 'كاملة لبطاقات 12 جيجابايت فأكثر؛ متوسطة لبطاقات 8 جيجابايت.'
+            (Ctrl 'LblTexStream').Text   = 'جودة تدفّق الخامات';        (Ctrl 'DescTexStream').Text   = 'خفيف يقلّل استهلاك ذاكرة البطاقة أثناء القيادة السريعة.'
+            (Ctrl 'LblDof').Text         = 'عزل الخلفية البصري';        (Ctrl 'DescDof').Text         = 'إيقافه يجعل المشهد البعيد أوضح ويوفر عدة إطارات إضافية.'
+            (Ctrl 'LblBlur').Text        = 'ضبابية الحركة';             (Ctrl 'DescBlur').Text        = 'إيقافها يمنح وضوحاً أعلى عند تحريك الكاميرا بسرعة.'
+            (Ctrl 'LblWeather').Text     = 'إصلاح الطقس الديناميكي';    (Ctrl 'DescWeather').Text     = 'فعّله فقط إذا لاحظت توقّف تغيّر الطقس داخل العالم المفتوح.'
+
+            (Ctrl 'LblArModRow').Text    = 'تعريب اللعبة المدمج';       (Ctrl 'DescArModRow').Text    = 'يعرّب النصوص والحوارات فورياً بدون تعديل أي ملف من ملفات اللعبة.'
+            (Ctrl 'LblArFont').Text      = 'خط التعريب داخل اللعبة';    (Ctrl 'DescArFont').Text      = 'اختر شكل الخط العربي المفضّل للعرض داخل القوائم والترجمة.'
+            (Ctrl 'LblLoc').Text         = 'لغة اللعبة الأصلية';        (Ctrl 'DescLoc').Text         = 'اللغة الأساسية للعبة عند إيقاف حزمة التعريب.'
+            (Ctrl 'LblCtrl').Text        = 'طريقة التحكم';              (Ctrl 'DescCtrl').Text        = 'تلقائي يدعم الماوس والكيبورد ويد التحكم معاً بسلاسة.'
+            (Ctrl 'LblPrm').Text         = 'أيقونات الأزرار';           (Ctrl 'DescPrm').Text         = 'تحديد شكل أيقونات الأزرار الظاهرة على الشاشة.'
+            (Ctrl 'LblRawMouse').Text    = 'خيط قراءة الماوس السريع';   (Ctrl 'DescRawMouse').Text    = 'يقرأ حركة الماوس بخيط مستقل لمنع التهنيج اللحظي عند الدوران السريع.'
+            (Ctrl 'LblSkipRow').Text     = 'تخطي فيديوهات البداية';     (Ctrl 'DescSkipRow').Text     = 'ينقلك مباشرة إلى القائمة الرئيسية لتسريع الدخول.'
+
+            (Ctrl 'LblHeapHelpers').Text = 'مسرّع القتال المتوازي';     (Ctrl 'DescHeapHelpers').Text = 'يبني عروض الذاكرة على عدة أنوية لإزالة التقطيع اللحظي عند سحب السلاح.'
+            (Ctrl 'LblKeepSrv').Text     = 'الحفاظ على ضغط ذاكرة الرسوميات'; (Ctrl 'DescKeepSrv').Text = 'خيار تجريبي يحافظ على ضغط الذاكرة في بطاقات إيه إم دي الحديثة.'
+            (Ctrl 'LblMeshGuard').Text   = 'حماية الشبكات ثلاثية الأبعاد'; (Ctrl 'DescMeshGuard').Text = 'فعّله فقط إذا واجهت تجمّداً مفاجئاً على بطاقات الفئة العليا.'
+            (Ctrl 'LblEcoQos').Text      = 'منع خنق طاقة المعالج';      (Ctrl 'DescEcoQos').Text      = 'يمنع ويندوز 11 من خفض سرعة خيوط اللعبة والصوت تلقائياً.'
+            (Ctrl 'LblSubrender').Text   = 'خيوط تصيير المشهد';         (Ctrl 'DescSubrender').Text   = 'عدد الخيوط التي تجهّز المشهد. تلقائي يضبط العدد الأنسب لمعالجك.'
+            (Ctrl 'LblManifest').Text    = 'فهرس الشيدرات السريع';      (Ctrl 'DescManifest').Text    = 'يتخطّى إعادة فحص الشيدرات المحفوظة لتسريع التشغيل بدرجة كبيرة.'
+            (Ctrl 'LblRebar').Text       = 'كتابة سريعة مباشرة للذاكرة'; (Ctrl 'DescRebar').Text      = 'يقلل تأخير نقل البيانات إلى ذاكرة البطاقة بدون أقفال متكررة.'
+            (Ctrl 'LblECore').Text       = 'توزيع مهام الخلفية للأنوية'; (Ctrl 'DescECore').Text      = 'ينقل المهام الثانوية للأنوية الموفّرة في المعالجات الهجينة.'
+            (Ctrl 'LblExtra').Text       = 'متغيرات متقدمة إضافية';     (Ctrl 'DescExtra').Text       = 'للمستخدمين المتقدمين فقط: متغيرات بيئة مفصولة بفاصلة منقوطة.'
+
+            # Mods & System
+            (Ctrl 'ChkEnableMods').Content  = 'تفعيل المودات عند التشغيل'
+            (Ctrl 'TxtModGuide').Text       = 'اختر أي مود للتثبيت المباشر، وأثناء اللعب اضغط الزر الثاني عشر العلوي لتفعيل أو إيقاف المودات فوراً.'
+            (Ctrl 'BtnAddLocalMod').Content = '+ إضافة مود من جهازك'
+            (Ctrl 'BtnOpenModsDir').Content = 'فتح مجلد المودات'
+            (Ctrl 'LblCatalogMods').Text    = "الدليل ($catCnt)"
+            (Ctrl 'LblInstalledMods').Text  = 'المثبّت لديك'
+            (Ctrl 'BtnModInstall').Content  = '⬇ تثبيت المود'
+            (Ctrl 'BtnModOpenUrl').Content  = 'صفحة المطور'
+            (Ctrl 'BtnModSyncPw').Content   = 'تحديث القائمة'
+            (Ctrl 'BtnModToggle').Content   = 'تفعيل / تعطيل'
+            (Ctrl 'BtnModRemove').Content   = 'حذف'
+            (Ctrl 'BtnModRefresh').Content  = 'تحديث'
+
+            (Ctrl 'LblStatCache').Text        = 'ذاكرة التخزين المؤقت'
             (Ctrl 'LblStatSaves').Text        = 'الحفظ / السجلات / الاختبارات'
             (Ctrl 'LblStatArabic').Text       = 'حزمة التعريب المدمجة'
             (Ctrl 'LblStatMods').Text         = 'المودات المفعّلة'
-            (Ctrl 'Sec1Title').Text           = '1 · إعدادات العرض والرسوميات'
-            (Ctrl 'BtnResetOptimal').Content  = 'إعادة للإعدادات المثالية'
-            (Ctrl 'LblRes').Text              = 'دقة العرض'
-            (Ctrl 'LblUp').Text               = 'محرك رفع الدقة'
-            (Ctrl 'LblUpQ').Text              = 'جودة رفع الدقة'
-            (Ctrl 'LblRt').Text               = 'ملف تتبع الأشعة'
-            (Ctrl 'LblFps').Text              = 'حد الإطارات'
-            (Ctrl 'LblFg').Text               = 'توليد الإطارات'
-            (Ctrl 'LblLat').Text              = 'تقليل التأخير'
-            (Ctrl 'LblTex').Text              = 'دقة الخامات'
-            (Ctrl 'LblSharp').Text            = 'حدة الصورة'
-            (Ctrl 'LblBlur').Text             = 'ضبابية الحركة'
-            (Ctrl 'LblDlss5').Text            = 'التصيير العصبي (الجيل الخامس)'
-            (Ctrl 'LblDlssgSm86').Text        = 'مضاعفة إطارات الجيل 20 و30'
-            (Ctrl 'LblOptiScaler').Text       = 'جسر ترقية وتوليد الإطارات'
-            (Ctrl 'LblWin').Text              = 'نمط النافذة'
-            (Ctrl 'Sec2Title').Text           = '2 · التحكم واللغة والاختصارات والصيانة'
-            (Ctrl 'LblCon').Text              = 'ملف الكونسول'
-            (Ctrl 'LblCtrl').Text             = 'طريقة التحكم'
-            (Ctrl 'LblPrm').Text              = 'أيقونات الأزرار'
-            (Ctrl 'LblLoc').Text              = 'لغة اللعبة الأصلية'
+            (Ctrl 'LblSysHwTitle').Text       = 'العتاد ومكتبات الرسوميات'
+            (Ctrl 'LblSysToolsTitle').Text    = 'الاختصارات والمجلدات والصيانة'
             (Ctrl 'BtnShortcutLauncher').Content = '+ اختصار سطح المكتب'
             (Ctrl 'BtnShortcutDirect').Content   = '+ اختصار دخول مباشر'
             (Ctrl 'BtnOpenSaves').Content     = 'مجلد الحفظ'
@@ -2186,97 +2837,135 @@ try {
             (Ctrl 'BtnAddDlss').Content       = 'إضافة مكتبة إنفيديا'
             (Ctrl 'BtnCleanLogs').Content     = 'تنظيف السجلات'
             (Ctrl 'BtnResetCache').Content    = 'مسح التخزين المؤقت'
-            (Ctrl 'LblExtra').Text            = 'خيارات متقدمة (اختياري):'
-            (Ctrl 'ChkAutoHygiene').Content   = 'تنظيف السجلات القديمة تلقائياً عند كل تشغيل'
+            (Ctrl 'LblAutoHygiene').Text      = 'تنظيف السجلات القديمة تلقائياً عند كل تشغيل'
         } else {
-            $win.Title                        = 'ViceCore · GTA VI PC Runtime'
-            (Ctrl 'TxtBrand').Text            = 'VICECORE'
-            (Ctrl 'BtnTabHome').Content       = 'Home'
-            (Ctrl 'BtnTabMods').Content       = "Mods ($catCnt)"
-            (Ctrl 'BtnTabSettings').Content   = 'Settings'
-            (Ctrl 'BtnTopShortcut').Content   = '+ Desktop Shortcut'
-            (Ctrl 'TxtHeroTitle').Text        = $sc.TitleEn
-            (Ctrl 'LblGameFolder').Text       = 'Game Folder:'
-            (Ctrl 'BtnBrowse').Content        = 'Select Folder...'
-            (Ctrl 'P1Tag').Text               = 'PROPOSED #1 · REAL FPS'
-            (Ctrl 'P1Title').Text             = 'Pure FPS · Smart RT + VRS'
-            (Ctrl 'P1Spec').Text              = '1440p Balanced · Smart RT + VRS · Real FPS'
-            (Ctrl 'P1Desc').Text              = 'Our top real-FPS pick: keeps RT lighting & reflections while enabling Hardware VRS and optimized shaders.'
-            (Ctrl 'P2Tag').Text               = 'PROPOSED #2 · ULTRA SMOOTH 2X'
-            (Ctrl 'P2Title').Text             = 'Full RT Quality · 2x Smooth'
-            (Ctrl 'P2Spec').Text              = '1440p Quality · Full RT + VRS · 2x Frame Gen'
-            (Ctrl 'P2Desc').Text              = 'Our top visual pick: 100% Full RT lighting & shadows with Quality upscaling and async 2x Frame Generation.'
-            (Ctrl 'P3Tag').Text               = 'FULL MANUAL CONTROL'
-            (Ctrl 'P3Title').Text             = 'Custom · Your Settings'
-            (Ctrl 'P3Desc').Text              = 'Click to open Settings and customize resolution, upscaler, RT/VRS profile, frame generation, and extra flags.'
-            (Ctrl 'ChkArabicMod').Content     = 'Arabic Localization'
-            (Ctrl 'ChkOverlay').Content       = 'FPS Counter'
-            (Ctrl 'ChkSkipIntro').Content     = 'Skip Intro'
-            (Ctrl 'BtnKeys').Content          = 'Hotkeys'
-            (Ctrl 'ModSecTitle').Text         = 'Mods Manager & Curated Catalog'
-            (Ctrl 'ChkEnableMods').Content    = 'Enable Mods on Launch'
-            (Ctrl 'TxtModGuide').Text         = 'Quick Guide: Install any mod below with 1 click — press F12 inside the game anytime to open the In-Game Mods Manager to toggle and run mods live.'
-            (Ctrl 'BtnAddLocalMod').Content   = '+ Add Local Mod'
-            (Ctrl 'BtnOpenModsDir').Content   = 'Open Mods Folder'
-            (Ctrl 'LblCatalogMods').Text      = "Available Mods ($catCnt)"
-            (Ctrl 'LblInstalledMods').Text    = 'Installed Mods'
-            (Ctrl 'BtnModInstall').Content    = '⬇ Install Selected Mod'
-            (Ctrl 'BtnModOpenUrl').Content    = 'Author Page'
-            (Ctrl 'BtnModSyncPw').Content     = 'Sync Catalog'
-            (Ctrl 'BtnModToggle').Content     = 'Enable / Disable'
-            (Ctrl 'BtnModRemove').Content     = 'Remove'
-            (Ctrl 'BtnModRefresh').Content    = 'Refresh'
-            (Ctrl 'LblStatCache').Text        = 'Shader Cache Size'
-            (Ctrl 'LblStatSaves').Text        = 'Saves / Logs / Benchmarks'
-            (Ctrl 'LblStatArabic').Text       = 'Built-in Arabic Pack'
+            $win.Title                         = 'ViceCore · PC Runtime'
+            (Ctrl 'TxtBrand').Text             = 'VICECORE'
+            (Ctrl 'LblNavPlay').Text           = 'Play'
+            (Ctrl 'LblNavSettings').Text       = 'Settings'
+            (Ctrl 'LblNavMods').Text           = 'Mods'
+            (Ctrl 'LblNavSystem').Text         = 'System'
+            (Ctrl 'LblRailShortcut').Text      = 'Desktop Shortcut'
+            (Ctrl 'TxtRailGpu').Text           = $hw.ShortGpu
+            (Ctrl 'TxtRailScore').Text         = "$($hw.Score)%"
+            (Ctrl 'TxtRailSub').Text           = "$($hw.VramGB) GB · $($hw.TierEn)"
+            (Ctrl 'TxtHeroTitle').Text         = $sc.TitleEn
+            (Ctrl 'LblGameFolder').Text        = 'Game Folder'
+            (Ctrl 'BtnBrowse').Content         = 'Select Folder...'
+            (Ctrl 'LblQuickCardTitle').Text    = 'Graphics'
+            (Ctrl 'BtnAllSettings').Content    = 'All settings →'
+            (Ctrl 'LblQuickPreset').Text       = 'Preset'
+            (Ctrl 'LblQuickConsole').Text      = 'Console profile'
+            (Ctrl 'HintQuickConsole').Text     = 'Series S uses less video memory. Series X shows more detail.'
+            (Ctrl 'BtnConS').Content           = 'Series S'
+            (Ctrl 'BtnConX').Content           = 'Series X'
+            (Ctrl 'BtnPreset1').Content        = 'Balanced'
+            (Ctrl 'BtnPresetPerf').Content     = 'Performance'
+            (Ctrl 'BtnPreset2').Content        = 'Ultra Smooth 2x'
+            (Ctrl 'BtnPresetCustom').Content   = 'Custom'
+            (Ctrl 'LblQuickDisplay').Text      = 'Resolution & Upscaler'
+            (Ctrl 'HintQuickDisplay').Text     = 'Output resolution, upscaling engine, and internal quality mode.'
+            (Ctrl 'LblQuickFg').Text           = 'Frame generation & quick options'
+            (Ctrl 'ChkArabicMod').Content      = 'Arabic Localization'
+            (Ctrl 'ChkOverlay').Content        = 'FPS Counter'
+            (Ctrl 'ChkSkipIntro').Content      = 'Skip Intro'
+            (Ctrl 'BtnKeys').Content           = 'Hotkeys'
+
+            (Ctrl 'BtnSetDisplay').Content     = 'Display'
+            (Ctrl 'BtnSetUpscale').Content     = 'Upscaling & FG'
+            (Ctrl 'BtnSetQuality').Content     = 'Quality & World'
+            (Ctrl 'BtnSetControls').Content    = 'Controls & Arabic'
+            (Ctrl 'BtnSetEngine').Content      = 'Engine & Advanced'
+            (Ctrl 'BtnResetOptimal').Content   = 'Reset Optimal'
+
+            (Ctrl 'LblRes').Text         = 'Resolution';                (Ctrl 'DescRes').Text         = 'Final output resolution. 1080p is recommended for 8 GB GPUs.'
+            (Ctrl 'LblWin').Text         = 'Window Mode';               (Ctrl 'DescWin').Text         = 'Borderless fullscreen gives fast Alt-Tab and smooth presentation.'
+            (Ctrl 'LblFps').Text         = 'FPS Limit';                 (Ctrl 'DescFps').Text         = 'Uncapped for max framerate, or cap to reduce GPU heat and fan noise.'
+            (Ctrl 'LblVSync').Text       = 'VSync';                     (Ctrl 'DescVSync').Text       = 'Prevents horizontal screen tearing, but can add slight input latency.'
+            (Ctrl 'LblTearing').Text     = 'Allow Tearing';             (Ctrl 'DescTearing').Text     = 'Lowers display latency on VRR/high-Hz monitors. Turn off if you see tearing.'
+            (Ctrl 'LblPacing').Text      = 'Even Frame Pacing';         (Ctrl 'DescPacing').Text      = 'Spaces frames evenly to eliminate micro-stutter and uneven frame times.'
+            (Ctrl 'LblOverlayRow').Text  = 'Performance Overlay';       (Ctrl 'DescOverlayRow').Text  = 'Shows live FPS, frame time, and VRAM usage (toggle anytime with F3).'
+            (Ctrl 'LblHideBanner').Text  = 'Hide Shader Progress Bar';  (Ctrl 'DescHideBanner').Text  = 'Hides the top shader compile progress bar while compilation continues.'
+
+            (Ctrl 'LblUp').Text          = 'Upscaler Engine';           (Ctrl 'DescUp').Text          = 'Auto selects the fastest native upscaler supported by your GPU.'
+            (Ctrl 'LblUpQ').Text         = 'Upscale Quality';           (Ctrl 'DescUpQ').Text         = 'Balanced gives the best mix of sharp visuals and real FPS gains.'
+            (Ctrl 'LblFg').Text          = 'Frame Generation';          (Ctrl 'DescFg').Text          = 'Generates smooth intermediate frames (FSR 2x Async, DLSS FG/MFG, XeSS FG).'
+            (Ctrl 'LblLat').Text         = 'Low Latency';               (Ctrl 'DescLat').Text         = 'Auto enables safe GPU latency reduction (Anti-Lag 2 or NVIDIA Reflex).'
+            (Ctrl 'LblSharp').Text       = 'Image Sharpening';          (Ctrl 'DescSharp').Text       = 'Sharpens fine texture edges after upscaling.'
+            (Ctrl 'LblDlssPreset').Text  = 'DLSS Model Preset';         (Ctrl 'DescDlssPreset').Text  = 'Selects NVIDIA DLSS neural model (K is lighter on older RTX 20/30 cards).'
+            (Ctrl 'LblDlss5').Text       = 'DLSS 5 Neural Rendering';   (Ctrl 'DescDlss5').Text       = 'Experimental NVIDIA neural enhancer (~0.8 GB extra VRAM).'
+            (Ctrl 'LblDlssgSm86').Text   = 'dlssg_for_sm86 (RTX 20/30)';(Ctrl 'DescDlssgSm86').Text   = 'Optional pre-D3D12 bridge enabling DLSS Frame Gen on RTX 20/30 GPUs.'
+            (Ctrl 'LblOptiScaler').Text  = 'OptiScaler Bridge';         (Ctrl 'DescOptiScaler').Text  = 'Loads OptiScaler automatically before D3D12 init from mods\\tools\\optiscaler.'
+
+            (Ctrl 'LblCon').Text         = 'Console Profile';           (Ctrl 'DescCon').Text         = 'Series S saves VRAM and boosts FPS; Series X increases world detail.'
+            (Ctrl 'LblRt').Text          = 'RT & VRS Profile';          (Ctrl 'DescRt').Text          = 'Smart RT + VRS keeps reflections and lighting while trimming heavy shadows.'
+            (Ctrl 'LblTex').Text         = 'Texture Detail';            (Ctrl 'DescTex').Text         = 'Full for 12 GB+ VRAM GPUs; Medium for 8–10 GB cards.'
+            (Ctrl 'LblTexStream').Text   = 'Texture Streaming Quality'; (Ctrl 'DescTexStream').Text   = 'Low reduces VRAM spikes while driving fast through dense areas.'
+            (Ctrl 'LblDof').Text         = 'Depth of Field';            (Ctrl 'DescDof').Text         = 'Turning DoF off makes distant scenes crisper and saves GPU frame time.'
+            (Ctrl 'LblBlur').Text        = 'Motion Blur';               (Ctrl 'DescBlur').Text        = 'Turning motion blur off keeps camera pans razor-sharp.'
+            (Ctrl 'LblWeather').Text     = 'Dynamic Weather Fix';       (Ctrl 'DescWeather').Text     = 'Enable if dynamic weather transitions stop advancing in free roam.'
+
+            (Ctrl 'LblArModRow').Text    = 'Built-in Arabic Pack';      (Ctrl 'DescArModRow').Text    = 'Translates 569K in-game strings via non-destructive runtime hook.'
+            (Ctrl 'LblArFont').Text      = 'Arabic Font Atlas';         (Ctrl 'DescArFont').Text      = 'Choose which Arabic typeface renders inside menus and subtitles.'
+            (Ctrl 'LblLoc').Text         = 'Original Game Locale';      (Ctrl 'DescLoc').Text         = 'Default game language used when Arabic hook is disabled.'
+            (Ctrl 'LblCtrl').Text        = 'Input Controls';            (Ctrl 'DescCtrl').Text        = 'Auto supports Mouse & Keyboard and Gamepads seamlessly.'
+            (Ctrl 'LblPrm').Text         = 'Button Prompts';            (Ctrl 'DescPrm').Text         = 'Force Keyboard, PlayStation, or Xbox button icons on screen.'
+            (Ctrl 'LblRawMouse').Text    = 'Raw Mouse Input Thread';    (Ctrl 'DescRawMouse').Text    = 'Dedicated raw-input mouse thread eliminates camera turn hitching.'
+            (Ctrl 'LblSkipRow').Text     = 'Skip Intro Movies';         (Ctrl 'DescSkipRow').Text     = 'Jumps directly to the main menu on launch.'
+
+            (Ctrl 'LblHeapHelpers').Text = 'Parallel Gunfight View Helpers'; (Ctrl 'DescHeapHelpers').Text = 'Remakes bursts of 64+ heap buffer views across CPU cores (fixes weapon-draw stutter).'
+            (Ctrl 'LblKeepSrv').Text     = 'RDNA DCC/HTILE Preservation';    (Ctrl 'DescKeepSrv').Text     = 'Opt-in barrier mode keeping shader-resource compression intact on AMD RDNA GPUs.'
+            (Ctrl 'LblMeshGuard').Text   = 'Indirect Mesh Argument Guard';   (Ctrl 'DescMeshGuard').Text   = 'Clamps unfilled indirect mesh records (enable if RX 7900 XT hangs in mesh draws).'
+            (Ctrl 'LblEcoQos').Text      = 'Disable Windows 11 EcoQoS';      (Ctrl 'DescEcoQos').Text      = 'Prevents Windows 11 from throttling CPU clocks or 1 ms audio timers.'
+            (Ctrl 'LblSubrender').Text   = 'Subrender Worker Threads';       (Ctrl 'DescSubrender').Text   = 'Controls parallel scene recording threads (Auto matches your CPU core count).'
+            (Ctrl 'LblManifest').Text    = 'Warm Pipeline Manifest';         (Ctrl 'DescManifest').Text    = 'Skips re-hashing cached pipelines on warm startups for instant boot.'
+            (Ctrl 'LblRebar').Text       = 'Lock-Free ReBAR Direct Writes';  (Ctrl 'DescRebar').Text       = 'Writes announced heap ranges straight into ReBAR VRAM without global mutex stalls.'
+            (Ctrl 'LblECore').Text       = 'Hybrid CPU E-Core Offload';      (Ctrl 'DescECore').Text       = 'Pins background DirectStorage and shader workers onto E-cores on hybrid CPUs.'
+            (Ctrl 'LblExtra').Text       = 'Extra Environment Flags';        (Ctrl 'DescExtra').Text       = 'Advanced overrides separated by semicolons (e.g. LARP_STALL_S=0).'
+
+            (Ctrl 'ChkEnableMods').Content  = 'Enable Mods on Launch'
+            (Ctrl 'TxtModGuide').Text       = 'Install mods in 1 click — press F12 inside the game anytime to toggle or hot-load mods live.'
+            (Ctrl 'BtnAddLocalMod').Content = '+ Add Local Mod'
+            (Ctrl 'BtnOpenModsDir').Content = 'Open Mods Folder'
+            (Ctrl 'LblCatalogMods').Text    = "Catalog ($catCnt)"
+            (Ctrl 'LblInstalledMods').Text  = 'Installed'
+            (Ctrl 'BtnModInstall').Content  = '⬇ Install Mod'
+            (Ctrl 'BtnModOpenUrl').Content  = 'Author Page'
+            (Ctrl 'BtnModSyncPw').Content   = 'Sync Catalog'
+            (Ctrl 'BtnModToggle').Content   = 'Toggle'
+            (Ctrl 'BtnModRemove').Content   = 'Remove'
+            (Ctrl 'BtnModRefresh').Content  = 'Refresh'
+
+            (Ctrl 'LblStatCache').Text        = 'Shader Cache'
+            (Ctrl 'LblStatSaves').Text        = 'Saves / Logs / Benches'
+            (Ctrl 'LblStatArabic').Text       = 'Arabic Pack'
             (Ctrl 'LblStatMods').Text         = 'Active Mods'
-            (Ctrl 'Sec1Title').Text           = '1 · Display & Graphics'
-            (Ctrl 'BtnResetOptimal').Content  = 'Reset Optimal Defaults'
-            (Ctrl 'LblRes').Text              = 'Resolution'
-            (Ctrl 'LblUp').Text               = 'Upscaler'
-            (Ctrl 'LblUpQ').Text              = 'Upscale Quality'
-            (Ctrl 'LblRt').Text               = 'RT & VRS Profile'
-            (Ctrl 'LblFps').Text              = 'Frame Rate Limit'
-            (Ctrl 'LblFg').Text               = 'Frame Generation'
-            (Ctrl 'LblLat').Text              = 'Low Latency'
-            (Ctrl 'LblTex').Text              = 'Texture Detail'
-            (Ctrl 'LblSharp').Text            = 'Sharpening'
-            (Ctrl 'LblBlur').Text             = 'Motion Blur'
-            (Ctrl 'LblDlss5').Text            = 'DLSS 5 Neural Rendering'
-            (Ctrl 'LblDlssgSm86').Text        = 'dlssg_for_sm86 (RTX 20/30)'
-            (Ctrl 'LblOptiScaler').Text       = 'OptiScaler Bridge'
-            (Ctrl 'LblWin').Text              = 'Window Mode'
-            (Ctrl 'Sec2Title').Text           = '2 · Controls, Language, Shortcuts & Maintenance'
-            (Ctrl 'LblCon').Text              = 'Console Profile'
-            (Ctrl 'LblCtrl').Text             = 'Controls'
-            (Ctrl 'LblPrm').Text              = 'Button Prompts'
-            (Ctrl 'LblLoc').Text              = 'Original Game Locale'
+            (Ctrl 'LblSysHwTitle').Text       = 'Hardware & Graphics Runtimes'
+            (Ctrl 'LblSysToolsTitle').Text    = 'Shortcuts, Folders & Maintenance'
             (Ctrl 'BtnShortcutLauncher').Content = '+ Desktop Shortcut'
             (Ctrl 'BtnShortcutDirect').Content   = '+ Direct-Play Shortcut'
             (Ctrl 'BtnOpenSaves').Content     = 'Saves Folder'
             (Ctrl 'BtnLatestLog').Content     = 'Latest Log'
-            (Ctrl 'BtnLatestBench').Content   = 'Benchmark Report'
+            (Ctrl 'BtnLatestBench').Content   = 'Latest Benchmark'
             (Ctrl 'BtnEditBindings').Content  = 'Key Bindings'
             (Ctrl 'BtnAddDlss').Content       = 'Add NVIDIA DLSS'
             (Ctrl 'BtnCleanLogs').Content     = 'Clean Logs'
             (Ctrl 'BtnResetCache').Content    = 'Clear Cache'
-            (Ctrl 'LblExtra').Text            = 'Extra Flags (Optional):'
-            (Ctrl 'ChkAutoHygiene').Content   = 'Auto-clean old logs on every launch'
+            (Ctrl 'LblAutoHygiene').Text      = 'Auto-clean old run logs and crash dumps on every launch'
         }
 
-        $playBtn = Ctrl 'BtnPlay'
-        $playBtn.ApplyTemplate() | Out-Null
+        $playBtn = Ctrl 'BtnPlay'; $playBtn.ApplyTemplate() | Out-Null
         $playTxt = $playBtn.Template.FindName('TxtPlayBtn', $playBtn)
         if ($playTxt) { $playTxt.Text = if ($isAr) { '▶   تشغيل اللعبة' } else { '▶   PLAY GAME' } }
 
         Rebuild-ScenePills
+        Update-PageHeader
         Refresh-HardwareHeader
     }
 
     function Build-CatalogRowVisual($cm, [bool]$isAr) {
         $sp = New-Object System.Windows.Controls.StackPanel
         $top = New-Object System.Windows.Controls.DockPanel; $top.LastChildFill = $true
-
         $badgeTxt = switch ($cm.compat) {
             'builtin'     { if ($isAr) { 'مدمج بالمحرك' } else { 'Built-in' } }
             'direct_dll'  { if ($isAr) { 'تثبيت مباشر' } else { 'Direct Install' } }
@@ -2284,26 +2973,22 @@ try {
             default       { if ($isAr) { 'أداة مستقلة' } else { 'Standalone' } }
         }
         $pill = New-Object System.Windows.Controls.Border
-        $pill.Background = if ($cm.compat -in 'direct_dll','builtin') { $bc.ConvertFromString('#44F05689') } else { $bc.ConvertFromString('#24FFFFFF') }
-        $pill.BorderBrush = if ($cm.compat -in 'direct_dll','builtin') { $bc.ConvertFromString('#99FFAE68') } else { $bc.ConvertFromString('#40FFFFFF') }
-        $pill.BorderThickness = [System.Windows.Thickness]::new(1)
+        $pill.Background = if ($cm.compat -in 'direct_dll','builtin') { $bc.ConvertFromString('#33EE4F84') } else { $bc.ConvertFromString('#1FFFFFFF') }
         $pill.CornerRadius = [System.Windows.CornerRadius]::new(6)
         $pill.Padding = [System.Windows.Thickness]::new(7, 1.5, 7, 1.5)
         $pill.Margin = [System.Windows.Thickness]::new(6, 0, 0, 0)
         [System.Windows.Controls.DockPanel]::SetDock($pill, [System.Windows.Controls.Dock]::Right)
         $pt = New-Object System.Windows.Controls.TextBlock
         $pt.Text = $badgeTxt; $pt.FontSize = 9.6; $pt.FontWeight = 'Bold'
-        $pt.Foreground = if ($cm.compat -eq 'direct_dll') { $bc.ConvertFromString('#FFE0C6') } else { $brMuted }
-        $pill.Child = $pt
-        [void]$top.Children.Add($pill)
+        $pt.Foreground = if ($cm.compat -in 'direct_dll','builtin') { $bc.ConvertFromString('#FFD8BA') } else { $brMuted }
+        $pill.Child = $pt; [void]$top.Children.Add($pill)
 
         $dispName = if ($isAr -and $cm.name_ar) { [string]$cm.name_ar } elseif ($cm.name_en) { [string]$cm.name_en } else { [string]$cm.name }
         $typeTxt  = if ($isAr -and $cm.type_ar) { [string]$cm.type_ar } elseif ($cm.type_en) { [string]$cm.type_en } else { '' }
         $tTitle = New-Object System.Windows.Controls.TextBlock
         $tTitle.Text = if ($typeTxt) { "$dispName  ·  $typeTxt" } else { $dispName }
         $tTitle.FontSize = 11.6; $tTitle.FontWeight = 'Bold'; $tTitle.Foreground = $brWhite; $tTitle.TextTrimming = 'CharacterEllipsis'
-        [void]$top.Children.Add($tTitle)
-        [void]$sp.Children.Add($top)
+        [void]$top.Children.Add($tTitle); [void]$sp.Children.Add($top)
 
         $shortDesc = if ($isAr -and $cm.desc_ar) { [string]$cm.desc_ar } else { [string]$cm.desc_en }
         $tDesc = New-Object System.Windows.Controls.TextBlock
@@ -2320,18 +3005,14 @@ try {
         foreach ($im in $script:InstalledItems) {
             $sp = New-Object System.Windows.Controls.StackPanel; $sp.Orientation = 'Horizontal'
             $stTxt = if ($im.Kind -eq 'tool') { if ($isAr) { 'أداة' } else { 'Tool' } } elseif ($im.Enabled) { if ($isAr) { 'مفعّل' } else { 'Active' } } else { if ($isAr) { 'معطّل' } else { 'Off' } }
-            $tb1 = New-Object System.Windows.Controls.TextBlock
-            $tb1.Text = "● $stTxt   "; $tb1.FontSize = 10.6; $tb1.FontWeight = 'Bold'
-            $tb1.Foreground = if ($im.Enabled) { $brGold } else { $brMuted }
+            $tb1 = New-Object System.Windows.Controls.TextBlock; $tb1.Text = "● $stTxt  "; $tb1.FontSize = 10.6; $tb1.FontWeight = 'Bold'; $tb1.Foreground = if ($im.Enabled) { $brGold } else { $brMuted }
             $unit = if ($isAr) { 'كيلوبايت' } else { 'KB' }
-            $tb2 = New-Object System.Windows.Controls.TextBlock
-            $tb2.Text = "$($im.Name)  ($($im.SizeKB) $unit)"; $tb2.FontSize = 10.8; $tb2.Foreground = $brWhite
-            [void]$sp.Children.Add($tb1); [void]$sp.Children.Add($tb2)
-            [void]$lstI.Items.Add($sp)
+            $tb2 = New-Object System.Windows.Controls.TextBlock; $tb2.Text = "$($im.Name) ($($im.SizeKB) $unit)"; $tb2.FontSize = 10.8; $tb2.Foreground = $brWhite
+            [void]$sp.Children.Add($tb1); [void]$sp.Children.Add($tb2); [void]$lstI.Items.Add($sp)
         }
         if ($script:InstalledItems.Count -eq 0) {
             $emp = New-Object System.Windows.Controls.TextBlock
-            $emp.Text = if ($isAr) { 'لا توجد مودات مثبّتة بعد — اختر أي مود من القائمة المجاورة واضغط «تثبيت المود المحدد».' } else { 'No mods installed yet — pick any mod on the left and click Install.' }
+            $emp.Text = if ($isAr) { 'لا توجد مودات مثبّتة بعد — اختر أي مود واضغط «تثبيت المود».' } else { 'No mods installed yet — pick any mod on the left and click Install.' }
             $emp.FontSize = 10.8; $emp.Foreground = $brMuted; $emp.TextWrapping = 'Wrap'
             [void]$lstI.Items.Add($emp)
         }
@@ -2348,8 +3029,7 @@ try {
             if (-not $catOk) { continue }
             $nAr = if ($cm.name_ar) { [string]$cm.name_ar } else { '' }
             if ($q -and ($cm.name.ToLower() -notlike "*$q*") -and ($nAr -notlike "*$q*") -and ($cm.desc_en.ToLower() -notlike "*$q*") -and ($cm.desc_ar -notlike "*$q*")) { continue }
-            $filtered.Add($cm)
-            [void]$lstC.Items.Add((Build-CatalogRowVisual $cm $isAr))
+            $filtered.Add($cm); [void]$lstC.Items.Add((Build-CatalogRowVisual $cm $isAr))
         }
         $script:FilteredCatalog = @($filtered)
         if ($script:FilteredCatalog.Count -gt 0) {
@@ -2366,22 +3046,29 @@ try {
         $desc = if ($isAr -and $m.desc_ar) { [string]$m.desc_ar } else { [string]$m.desc_en }
         $how  = if ($isAr -and $m.how_ar)  { [string]$m.how_ar }  elseif ($m.how_en) { [string]$m.how_en } else { '' }
         (Ctrl 'TxtModDetTitle').Text = $dispName
-        (Ctrl 'TxtModDetMeta').Text  = if ($isAr) { if ($m.compat -eq 'builtin') { 'مدمج مباشرة في المحرك' } else { 'ترخيص مفتوح المصدر' } } else { if ($m.repo) { "$($m.repo) · $($m.license)" } else { "$($m.license)" } }
-        (Ctrl 'TxtModDetWhat').Text  = if ($isAr) { "ماذا يفعل: $desc" } else { "What it does: $desc" }
-        (Ctrl 'TxtModDetHow').Text   = if ($how) { if ($isAr) { "طريقة الاستخدام: $how" } else { "How to use: $how" } } else { '' }
+        (Ctrl 'TxtModDetMeta').Text  = if ($isAr) { if ($m.compat -eq 'builtin') { 'مدمج بالمحرك' } else { 'مفتوح المصدر' } } else { if ($m.repo) { "$($m.repo) · $($m.license)" } else { "$($m.license)" } }
+        (Ctrl 'TxtModDetWhat').Text  = if ($isAr) { "الوصف: $desc" } else { "What it does: $desc" }
+        (Ctrl 'TxtModDetHow').Text   = if ($how) { if ($isAr) { "الاستخدام: $how" } else { "How to use: $how" } } else { '' }
     }
 
     function Refresh-HardwareHeader {
         $isAr = ($s.UiLanguage -eq 'العربية')
-        (Ctrl 'TxtPcScore').Text = if ($isAr) { "جاهزية الجهاز: $($hw.Score)% · $($hw.TierAr)" } else { "PC Ready: $($hw.Score)% · $($hw.TierEn)" }
         if ($isAr) {
             (Ctrl 'TxtSysMyPc').FlowDirection = [System.Windows.FlowDirection]::RightToLeft
-            (Ctrl 'TxtSysMyPc').Text = "مواصفات الجهاز: ذاكرة البطاقة الرسومية $($hw.VramGB) جيجابايت · الذاكرة العشوائية $($hw.RamGB) جيجابايت · المعالج $($hw.Threads) خيط معالجة"
-            (Ctrl 'StatArabic').Text = if ($hw.ArabicReady) { "569 ألف نص · $($hw.ArabicFonts) خطوط" } else { 'غير مثبت' }
+            (Ctrl 'TxtSysMyPc').Text  = "ذاكرة البطاقة الرسومية: $($hw.VramGB) جيجابايت  ·  الذاكرة العشوائية: $($hw.RamGB) جيجابايت  ·  المعالج: $($hw.Threads) خيط معالجة  ·  التقييم: $($hw.Score)% ($($hw.TierAr))"
+            (Ctrl 'StatArabic').Text  = if ($hw.ArabicReady) { "569 ألف نص · $($hw.ArabicFonts) خطوط" } else { 'غير مثبت' }
+            (Ctrl 'TxtRtFsr').Text    = if ($hw.FsrReady)    { '● مكتبة رفع الدقة القياسية جاهزة' } else { '○ مكتبة رفع الدقة غير موجودة' }
+            (Ctrl 'TxtRtDlss').Text   = if ($hw.DlssSrReady) { '● مكتبة إنفيديا جاهزة' } else { '○ مكتبة إنفيديا اختيارية' }
+            (Ctrl 'TxtRtXess').Text   = if ($hw.XessSrReady) { '● مكتبة إنتل جاهزة' } else { '○ مكتبة إنتل اختيارية' }
+            (Ctrl 'TxtRtArabic').Text = if ($hw.ArabicReady) { '● التعريب المدمج جاهز' } else { '○ التعريب غير مثبت' }
         } else {
             (Ctrl 'TxtSysMyPc').FlowDirection = [System.Windows.FlowDirection]::LeftToRight
-            (Ctrl 'TxtSysMyPc').Text = "$($hw.Gpu) ($($hw.VramGB) GB VRAM) | $($hw.Cpu) ($($hw.Threads)T) | $($hw.RamGB) GB RAM | $($hw.Os)"
-            (Ctrl 'StatArabic').Text = if ($hw.ArabicReady) { "569K Strings · $($hw.ArabicFonts) Fonts" } else { 'Not Installed' }
+            (Ctrl 'TxtSysMyPc').Text  = "$($hw.Gpu) ($($hw.VramGB) GB VRAM, $($hw.Gen))  ·  $($hw.Cpu) ($($hw.Threads)T)  ·  $($hw.RamGB) GB RAM  ·  $($hw.Os)"
+            (Ctrl 'StatArabic').Text  = if ($hw.ArabicReady) { "569K Strings · $($hw.ArabicFonts) Fonts" } else { 'Not Installed' }
+            (Ctrl 'TxtRtFsr').Text    = if ($hw.FsrReady)    { '● AMD FSR 3.1/4 Ready' } else { '○ AMD FSR Missing' }
+            (Ctrl 'TxtRtDlss').Text   = if ($hw.DlssSrReady) { if ($hw.DlssFgReady) { '● NVIDIA DLSS SR + FG Ready' } else { '● NVIDIA DLSS SR Ready' } } else { '○ NVIDIA DLSS Optional' }
+            (Ctrl 'TxtRtXess').Text   = if ($hw.XessSrReady) { if ($hw.XessFgReady) { '● Intel XeSS 2 + FG Ready' } else { '● Intel XeSS 2 Ready' } } else { '○ Intel XeSS Optional' }
+            (Ctrl 'TxtRtArabic').Text = if ($hw.ArabicReady) { '● Built-in Arabic Pack Ready' } else { '○ Arabic Pack Missing' }
         }
     }
 
@@ -2402,12 +3089,37 @@ try {
         $script:Suppress = $true
         try {
             (Ctrl 'CbUiLanguage').SelectedItem = $s.UiLanguage
-            foreach ($k in $LocalizedChoiceSpecs.Keys) { (Ctrl "Cb$k").SelectedIndex = Find-SpecIndex $LocalizedChoiceSpecs[$k] ([string]$s[$k]) }
-            (Ctrl 'ChkArabicMod').IsChecked   = ($s.ArabicMod -eq 'On')
-            (Ctrl 'ChkEnableMods').IsChecked  = ($s.EnableMods -eq 'On')
-            (Ctrl 'ChkOverlay').IsChecked     = ($s.Overlay -eq 'On')
-            (Ctrl 'ChkSkipIntro').IsChecked   = ($s.SkipIntro -eq 'On')
-            (Ctrl 'ChkAutoHygiene').IsChecked = ($s.AutoHygiene -eq 'On')
+            foreach ($k in $LocalizedChoiceSpecs.Keys) {
+                $cb = Ctrl "Cb$k"
+                if ($cb) { $cb.SelectedIndex = Find-SpecIndex $LocalizedChoiceSpecs[$k] ([string]$s[$k]) }
+            }
+            (Ctrl 'CbQuickRes').SelectedIndex = Find-SpecIndex $LocalizedChoiceSpecs['Resolution']     ([string]$s.Resolution)
+            (Ctrl 'CbQuickUp').SelectedIndex  = Find-SpecIndex $LocalizedChoiceSpecs['Upscaler']       ([string]$s.Upscaler)
+            (Ctrl 'CbQuickUpQ').SelectedIndex = Find-SpecIndex $LocalizedChoiceSpecs['UpscaleQuality'] ([string]$s.UpscaleQuality)
+            (Ctrl 'CbQuickFg').SelectedIndex  = Find-SpecIndex $LocalizedChoiceSpecs['FrameGen']       ([string]$s.FrameGen)
+            (Ctrl 'CbQuickFps').SelectedIndex = Find-SpecIndex $LocalizedChoiceSpecs['FrameRate']      ([string]$s.FrameRate)
+
+            (Ctrl 'ChkArabicMod').IsChecked          = ($s.ArabicMod -eq 'On')
+            (Ctrl 'ChkArabicModSet').IsChecked       = ($s.ArabicMod -eq 'On')
+            (Ctrl 'ChkEnableMods').IsChecked         = ($s.EnableMods -eq 'On')
+            (Ctrl 'ChkOverlay').IsChecked            = ($s.Overlay -eq 'On')
+            (Ctrl 'ChkOverlaySet').IsChecked         = ($s.Overlay -eq 'On')
+            (Ctrl 'ChkSkipIntro').IsChecked          = ($s.SkipIntro -eq 'On')
+            (Ctrl 'ChkSkipIntroSet').IsChecked       = ($s.SkipIntro -eq 'On')
+            (Ctrl 'ChkAutoHygiene').IsChecked        = ($s.AutoHygiene -eq 'On')
+            (Ctrl 'ChkVSync').IsChecked              = ($s.VSync -eq 'On')
+            (Ctrl 'ChkAllowTearing').IsChecked       = ($s.AllowTearing -eq 'On')
+            (Ctrl 'ChkEvenPacing').IsChecked         = ($s.EvenPacing -eq 'On')
+            (Ctrl 'ChkHidePipelineBanner').IsChecked = ($s.HidePipelineBanner -eq 'On')
+            (Ctrl 'ChkWeatherFix').IsChecked         = ($s.WeatherFix -eq 'On')
+            (Ctrl 'ChkRawMouseThread').IsChecked     = ($s.RawMouseThread -eq 'On')
+            (Ctrl 'ChkHeapPassHelpers').IsChecked    = ($s.HeapPassHelpers -eq 'On')
+            (Ctrl 'ChkKeepSrvLayout').IsChecked      = ($s.KeepSrvLayout -eq 'On')
+            (Ctrl 'ChkGuardMeshIndirect').IsChecked  = ($s.GuardMeshIndirect -eq 'On')
+            (Ctrl 'ChkDisableEcoQos').IsChecked      = ($s.DisableEcoQos -eq 'On')
+            (Ctrl 'ChkRebarLockFree').IsChecked      = ($s.RebarLockFree -eq 'On')
+            (Ctrl 'ChkECoreOffload').IsChecked       = ($s.ECoreOffload -eq 'On')
+
             (Ctrl 'TxtGameDir').Text          = $s.GameDir
             (Ctrl 'TxtExtra').Text            = $s.Extra
             (Ctrl 'BtnAutoToggle').Content    = if ($script:AutoCycleOn) { '❚❚' } else { '▶' }
@@ -2417,37 +3129,47 @@ try {
     function Read-Form {
         if ($null -ne (Ctrl 'CbUiLanguage').SelectedItem) { $s.UiLanguage = [string](Ctrl 'CbUiLanguage').SelectedItem }
         foreach ($k in $LocalizedChoiceSpecs.Keys) {
-            $idx = (Ctrl "Cb$k").SelectedIndex; $specs = $LocalizedChoiceSpecs[$k]
-            if ($idx -ge 0 -and $idx -lt $specs.Count) { $s[$k] = [string]$specs[$idx].Key }
+            $cb = Ctrl "Cb$k"
+            if ($cb) {
+                $idx = $cb.SelectedIndex; $specs = $LocalizedChoiceSpecs[$k]
+                if ($idx -ge 0 -and $idx -lt $specs.Count) { $s[$k] = [string]$specs[$idx].Key }
+            }
         }
-        $s.ArabicMod   = if ((Ctrl 'ChkArabicMod').IsChecked) { 'On' } else { 'Off' }
-        $s.EnableMods  = if ((Ctrl 'ChkEnableMods').IsChecked) { 'On' } else { 'Off' }
-        $s.Overlay     = if ((Ctrl 'ChkOverlay').IsChecked) { 'On' } else { 'Off' }
-        $s.SkipIntro   = if ((Ctrl 'ChkSkipIntro').IsChecked) { 'On' } else { 'Off' }
-        $s.AutoHygiene = if ((Ctrl 'ChkAutoHygiene').IsChecked) { 'On' } else { 'Off' }
-        $s.GameDir     = (Ctrl 'TxtGameDir').Text.Trim()
-        $s.Extra       = (Ctrl 'TxtExtra').Text.Trim()
+        $s.ArabicMod          = if ((Ctrl 'ChkArabicMod').IsChecked)          { 'On' } else { 'Off' }
+        $s.EnableMods         = if ((Ctrl 'ChkEnableMods').IsChecked)         { 'On' } else { 'Off' }
+        $s.Overlay            = if ((Ctrl 'ChkOverlay').IsChecked)            { 'On' } else { 'Off' }
+        $s.SkipIntro          = if ((Ctrl 'ChkSkipIntro').IsChecked)          { 'On' } else { 'Off' }
+        $s.AutoHygiene        = if ((Ctrl 'ChkAutoHygiene').IsChecked)        { 'On' } else { 'Off' }
+        $s.VSync              = if ((Ctrl 'ChkVSync').IsChecked)              { 'On' } else { 'Off' }
+        $s.AllowTearing       = if ((Ctrl 'ChkAllowTearing').IsChecked)       { 'On' } else { 'Off' }
+        $s.EvenPacing         = if ((Ctrl 'ChkEvenPacing').IsChecked)         { 'On' } else { 'Off' }
+        $s.HidePipelineBanner = if ((Ctrl 'ChkHidePipelineBanner').IsChecked) { 'On' } else { 'Off' }
+        $s.WeatherFix         = if ((Ctrl 'ChkWeatherFix').IsChecked)         { 'On' } else { 'Off' }
+        $s.RawMouseThread     = if ((Ctrl 'ChkRawMouseThread').IsChecked)     { 'On' } else { 'Off' }
+        $s.HeapPassHelpers    = if ((Ctrl 'ChkHeapPassHelpers').IsChecked)    { 'On' } else { 'Off' }
+        $s.KeepSrvLayout      = if ((Ctrl 'ChkKeepSrvLayout').IsChecked)      { 'On' } else { 'Off' }
+        $s.GuardMeshIndirect  = if ((Ctrl 'ChkGuardMeshIndirect').IsChecked)  { 'On' } else { 'Off' }
+        $s.DisableEcoQos      = if ((Ctrl 'ChkDisableEcoQos').IsChecked)      { 'On' } else { 'Off' }
+        $s.RebarLockFree      = if ((Ctrl 'ChkRebarLockFree').IsChecked)      { 'On' } else { 'Off' }
+        $s.ECoreOffload       = if ((Ctrl 'ChkECoreOffload').IsChecked)       { 'On' } else { 'Off' }
+        $s.GameDir            = (Ctrl 'TxtGameDir').Text.Trim()
+        $s.Extra              = (Ctrl 'TxtExtra').Text.Trim()
     }
 
     function Apply-Preset([string]$id) {
-        if ($id -eq 'custom') {
-            $s.ActivePreset = 'custom'
-            Switch-Tab 'Settings'
-            return
-        }
+        $script:TrimUndoState = $null
+        if ($id -eq 'custom') { $s.ActivePreset = 'custom'; Switch-Tab 'Settings'; return }
         $s.Resolution    = if ($hw.VramGB -gt 0 -and $hw.VramGB -le 8) { '1080p' } else { '1440p' }
         $s.TextureDetail = if ($hw.VramGB -eq 0 -or $hw.VramGB -ge 12) { 'Full' } else { 'Medium' }
-        $s.Upscaler      = 'Auto (Best for GPU)'; $s.FrameRate = 'Uncapped'; $s.MotionBlur = 'Off'; $s.AntiLag = 'Auto'; $s.Dlss5 = 'Off'; $s.DlssgSm86 = 'Off'; $s.OptiScaler = 'Off'
+        $s.Upscaler      = 'Auto (Best for GPU)'; $s.FrameRate = 'Uncapped'; $s.MotionBlur = 'Off'; $s.DepthOfField = 'Off'
+        $s.AntiLag = 'Auto'; $s.Dlss5 = 'Off'; $s.DlssgSm86 = 'Off'; $s.OptiScaler = 'Off'
         if ($id -eq '1') {
-            $s.UpscaleQuality = 'Balanced (58%)'
-            $s.RenderProfile  = 'Smart RT + VRS'
-            $s.Sharpening     = '0.5'
-            $s.FrameGen       = 'Off'
+            $s.UpscaleQuality = 'Balanced (58%)'; $s.RenderProfile = 'Smart RT + VRS'; $s.Sharpening = '0.5'; $s.FrameGen = 'Off'
+        } elseif ($id -eq 'perf') {
+            $s.UpscaleQuality = 'Performance (50%)'; $s.RenderProfile = 'Fast RT + VRS'; $s.Sharpening = '0.6'; $s.FrameGen = 'Off'
         } else {
-            $s.UpscaleQuality = 'Quality (67%)'
-            $s.RenderProfile  = 'Full RT + VRS'
-            $s.Sharpening     = '0.4'
-            $s.FrameGen       = if ($hw.Vendor -eq 'NVIDIA' -and $hw.DlssFgReady -and $hw.Gen -in 'Blackwell','Ada') { 'DLSS FG 2x' } else { 'FSR 2x Smooth (Async)' }
+            $s.UpscaleQuality = 'Quality (67%)'; $s.RenderProfile = 'Full RT + VRS'; $s.Sharpening = '0.4'
+            $s.FrameGen = if ($hw.Vendor -eq 'NVIDIA' -and $hw.DlssFgReady -and $hw.Gen -in 'Blackwell','Ada') { 'DLSS FG 2x' } else { 'FSR 2x Smooth (Async)' }
         }
         $s.ActivePreset = $id
         Load-Form; Refresh-UI
@@ -2462,39 +3184,68 @@ try {
         Apply-UiStrings
 
         (Ctrl 'CbArabicFont').IsEnabled = ($s.ArabicMod -eq 'On')
-        (Ctrl 'TxtHeroSub').Text = if ($isAr) { $l.SummaryAr } else { $l.SummaryEn }
+        (Ctrl 'TxtFooterSummary').Text  = if ($isAr) { $l.SummaryAr } else { $l.SummaryEn }
 
-        $presetId = Get-DetectedPreset $s
-        $s.ActivePreset = $presetId
-        (Ctrl 'P3Spec').Text = if ($presetId -eq 'custom') {
-            if ($isAr) { $l.SummaryAr } else { $l.SummaryEn }
-        } else {
-            if ($isAr) { 'افتح الإعدادات · خصّص كل خيار بحرية' } else { 'Open Settings · Tune Every Option' }
+        # Highlight Preset segmented control + hint
+        $presetId = Get-DetectedPreset $s; $s.ActivePreset = $presetId
+        foreach ($pair in @(@('1','BtnPreset1'),@('perf','BtnPresetPerf'),@('2','BtnPreset2'),@('custom','BtnPresetCustom'))) {
+            $b = Ctrl $pair[1]; $on = ($presetId -eq $pair[0])
+            $b.Background = if ($on) { $brSunset } else { $brTrans }
+            $b.Foreground = if ($on) { $brDarkInk } else { $brMuted }
+            $b.FontWeight = if ($on) { 'Black' } else { 'SemiBold' }
         }
-        $actLbl = if ($isAr) { '● مفعّل' } else { '● ACTIVE' }
-        foreach ($pair in @(@('1','CardPreset1','P1Check'),@('2','CardPreset2','P2Check'),@('custom','CardPreset3','P3Check'))) {
-            $c = Ctrl $pair[1]; $k = Ctrl $pair[2]; $on = ($presetId -eq $pair[0])
-            $c.BorderBrush     = if ($on) { $brSunsetBd } else { $brGlassRim }
-            $c.BorderThickness = if ($on) { [System.Windows.Thickness]::new(1.8) } else { [System.Windows.Thickness]::new(1) }
-            $c.Background      = if ($on) { $brCardActive } else { $brCardIdle }
-            $k.Text            = if ($on) { $actLbl } else { '' }
-        }
-
-        $warm  = Test-CachePresent
-        $ready = (Test-Path -LiteralPath $Exe) -and $s.GameDir -and (Set-Title $s.GameDir) -and (Test-Path -LiteralPath (Join-Path $s.GameDir $script:GameExeName))
-        if ($ready) {
-            (Ctrl 'DotReady').Fill = $brGold
-            if ($isAr) {
-                $cTxt = if ($warm) { 'التخزين المؤقت السريع جاهز' } else { 'أول تشغيل يبني التخزين المؤقت تلقائياً' }
-                (Ctrl 'TxtReady').Text = "جاهز للتشغيل · ملفات اللعبة متوفرة · $cTxt"
-            } else {
-                $cTxt = if ($warm) { 'Warm shader cache ready' } else { 'First launch builds shader cache' }
-                (Ctrl 'TxtReady').Text = "Ready to Play · $($hw.ShortGpu) ($($hw.VramGB) GB) · $cTxt"
+        (Ctrl 'HintQuickPreset').Text = if ($isAr) {
+            switch ($presetId) {
+                '1'    { 'توازن ذكي بين أعلى إطارات حقيقية وجودة الإضاءة والانعكاسات.' }
+                'perf' { 'أقصى عدد إطارات حقيقية بدون توليد للبطاقات المتوسطة.' }
+                '2'    { 'جودة كاملة مع مضاعفة إطارات ناعمة غير متزامنة.' }
+                default{ 'إعدادات مخصّصة يدوياً — اضغط على «جميع الإعدادات» للتعديل.' }
             }
         } else {
-            (Ctrl 'DotReady').Fill = $brRose
-            (Ctrl 'TxtReady').Text = if ($isAr) { 'اضغط «اختر المجلد...» بالأعلى لتحديد مجلد اللعبة' } else { 'Click "Select Folder..." above to pick your GTA VI folder' }
+            switch ($presetId) {
+                '1'    { 'Balanced mix of real FPS, Smart RT + VRS, and crisp visuals.' }
+                'perf' { 'Maximum real native FPS with lightweight shadows and VRS.' }
+                '2'    { 'Full RT quality paired with smooth async 2x Frame Generation.' }
+                default{ 'Custom settings mix — open Settings to tune every knob.' }
+            }
         }
+
+        # Highlight Console segmented control
+        foreach ($pair in @(@('Series S','BtnConS'),@('Series X','BtnConX'))) {
+            $b = Ctrl $pair[1]; $on = ($s.Console -eq $pair[0])
+            $b.Background = if ($on) { $brSegActive } else { $brTrans }
+            $b.Foreground = if ($on) { $brWhite } else { $brMuted }
+        }
+
+        # Update Live Facts Strip + Footer Readiness
+        $warm  = Test-CachePresent
+        $ready = (Test-Path -LiteralPath $Exe) -and $s.GameDir -and (Set-Title $s.GameDir) -and (Test-Path -LiteralPath (Join-Path $s.GameDir $script:GameExeName))
+        (Ctrl 'DotFactGame').Fill     = if ($ready) { $brGreen } else { $brRose }
+        (Ctrl 'DotFactRuntimes').Fill = if ($hw.FsrReady) { $brGreen } else { $brGold }
+        (Ctrl 'DotFactShaders').Fill  = if ($warm) { $brGreen } else { $brGold }
+        (Ctrl 'DotFactArabic').Fill   = if ($hw.ArabicReady -and $s.ArabicMod -eq 'On') { $brGreen } else { $brGold }
+
+        if ($isAr) {
+            (Ctrl 'TxtFactGame').Text     = if ($ready) { 'مجلد اللعبة جاهز' } else { 'اختر مجلد اللعبة' }
+            (Ctrl 'TxtFactRuntimes').Text = if ($hw.FsrReady) { 'المكتبات الرسومية جاهزة' } else { 'فحص المكتبات' }
+            (Ctrl 'TxtFactShaders').Text  = if ($warm) { 'الشيدرات جاهزة وسريعة' } else { 'أول تشغيل يبني الشيدرات' }
+            (Ctrl 'TxtFactArabic').Text   = if ($s.ArabicMod -eq 'On' -and $hw.ArabicReady) { 'التعريب مفعّل' } else { 'التعريب متاح' }
+        } else {
+            (Ctrl 'TxtFactGame').Text     = if ($ready) { 'Game folder ready' } else { 'Select game folder' }
+            (Ctrl 'TxtFactRuntimes').Text = if ($hw.FsrReady) { 'Runtimes verified' } else { 'Check runtimes' }
+            (Ctrl 'TxtFactShaders').Text  = if ($warm) { 'Shaders ready' } else { 'First launch caches shaders' }
+            (Ctrl 'TxtFactArabic').Text   = if ($s.ArabicMod -eq 'On' -and $hw.ArabicReady) { 'Arabic pack active' } else { 'Arabic pack available' }
+        }
+
+        if ($ready) {
+            (Ctrl 'DotReady').Fill = $brGreen
+            (Ctrl 'TxtReady').Text = if ($isAr) { 'جاهز للتشغيل · كل الملفات الأساسية سليمة' } else { "Ready to Play · $($hw.ShortGpu) ($($hw.VramGB) GB)" }
+        } else {
+            (Ctrl 'DotReady').Fill = $brRose
+            (Ctrl 'TxtReady').Text = if ($isAr) { 'حدّد مجلد ملفات اللعبة أولاً لبدء التشغيل' } else { 'Select your game folder first to enable Play' }
+        }
+
+        Update-VramFitUI
         if ($script:ModsLoaded) { Refresh-ModsUI }
     }
 
@@ -2506,21 +3257,104 @@ try {
     })
     (Ctrl 'BtnMin').Add_Click({ $win.WindowState = 'Minimized' })
     (Ctrl 'BtnClose').Add_Click({ $win.Close() })
-    (Ctrl 'BtnTabHome').Add_Click({ Switch-Tab 'Home' })
-    (Ctrl 'BtnTabMods').Add_Click({ Switch-Tab 'Mods' })
-    (Ctrl 'BtnTabSettings').Add_Click({ Switch-Tab 'Settings' })
-    (Ctrl 'CardPreset1').Add_MouseLeftButtonUp({ Apply-Preset '1' })
-    (Ctrl 'CardPreset2').Add_MouseLeftButtonUp({ Apply-Preset '2' })
-    (Ctrl 'CardPreset3').Add_MouseLeftButtonUp({ Apply-Preset 'custom' })
+
+    (Ctrl 'BtnNavPlay').Add_Click({ Switch-Tab 'Play' })
+    (Ctrl 'BtnNavSettings').Add_Click({ Switch-Tab 'Settings' })
+    (Ctrl 'BtnNavMods').Add_Click({ Switch-Tab 'Mods' })
+    (Ctrl 'BtnNavSystem').Add_Click({ Switch-Tab 'System' })
+    (Ctrl 'CardRailPc').Add_MouseLeftButtonUp({ Switch-Tab 'System' })
+    (Ctrl 'BtnAllSettings').Add_Click({ Switch-Tab 'Settings' })
+
+    (Ctrl 'BtnFactGame').Add_Click({ (Ctrl 'BtnBrowse').RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)) })
+    (Ctrl 'BtnFactRuntimes').Add_Click({ Switch-Tab 'System' })
+    (Ctrl 'BtnFactShaders').Add_Click({ Switch-Tab 'System' })
+    (Ctrl 'BtnFactArabic').Add_Click({ Switch-Tab 'Mods' })
+
+    (Ctrl 'BtnSetDisplay').Add_Click({ Switch-SettingsSub 'Display' })
+    (Ctrl 'BtnSetUpscale').Add_Click({ Switch-SettingsSub 'Upscale' })
+    (Ctrl 'BtnSetQuality').Add_Click({ Switch-SettingsSub 'Quality' })
+    (Ctrl 'BtnSetControls').Add_Click({ Switch-SettingsSub 'Controls' })
+    (Ctrl 'BtnSetEngine').Add_Click({ Switch-SettingsSub 'Engine' })
+
+    (Ctrl 'BtnPreset1').Add_Click({ Apply-Preset '1' })
+    (Ctrl 'BtnPresetPerf').Add_Click({ Apply-Preset 'perf' })
+    (Ctrl 'BtnPreset2').Add_Click({ Apply-Preset '2' })
+    (Ctrl 'BtnPresetCustom').Add_Click({ Apply-Preset 'custom' })
     (Ctrl 'BtnResetOptimal').Add_Click({ Apply-Preset '1' })
+
+    (Ctrl 'BtnConS').Add_Click({ $s.Console = 'Series S'; Load-Form; Refresh-UI })
+    (Ctrl 'BtnConX').Add_Click({ $s.Console = 'Series X'; Load-Form; Refresh-UI })
+
+    # Trim-to-fit / Undo (exact VODKA workflow)
+    (Ctrl 'BtnTrimFit').Add_Click({
+        $script:TrimUndoState = [ordered]@{
+            Console = $s.Console; Resolution = $s.Resolution; TextureDetail = $s.TextureDetail
+            FrameGen = $s.FrameGen; Dlss5 = $s.Dlss5; UpscaleQuality = $s.UpscaleQuality
+        }
+        $s.Dlss5 = 'Off'
+        if ((Measure-VramFit $hw $s).Verdict -eq 'over') { $s.FrameGen = 'Off' }
+        if ((Measure-VramFit $hw $s).Verdict -eq 'over') { $s.Console = 'Series S' }
+        if ((Measure-VramFit $hw $s).Verdict -eq 'over' -and $s.Resolution -eq '2160p') { $s.Resolution = '1440p' }
+        if ((Measure-VramFit $hw $s).Verdict -eq 'over') { $s.TextureDetail = 'Medium' }
+        if ((Measure-VramFit $hw $s).Verdict -eq 'over') { $s.UpscaleQuality = 'Performance (50%)' }
+        Load-Form; Refresh-UI
+    })
+    (Ctrl 'BtnUndoFit').Add_Click({
+        if ($null -ne $script:TrimUndoState) {
+            foreach ($k in $script:TrimUndoState.Keys) { $s[$k] = $script:TrimUndoState[$k] }
+            $script:TrimUndoState = $null
+            Load-Form; Refresh-UI
+        }
+    })
 
     (Ctrl 'CbUiLanguage').Add_SelectionChanged({
         if ($script:Suppress) { return }
         Read-Form; Populate-LocalizedCombos; Refresh-UI
-        if ($script:ActiveTab -eq 'Settings') { Refresh-Storage $false }
+        if ($script:ActiveTab -eq 'System') { Refresh-Storage $false }
     })
-    foreach ($k in $LocalizedChoiceSpecs.Keys) { (Ctrl "Cb$k").Add_SelectionChanged({ Refresh-UI }) }
-    foreach ($chk in @('ChkArabicMod','ChkEnableMods','ChkOverlay','ChkSkipIntro','ChkAutoHygiene')) {
+
+    # Sync Play-Page quick combos -> Master Settings combos
+    foreach ($mirror in @(@('CbQuickRes','CbResolution'),@('CbQuickUp','CbUpscaler'),@('CbQuickUpQ','CbUpscaleQuality'),@('CbQuickFg','CbFrameGen'),@('CbQuickFps','CbFrameRate'))) {
+        $qName = $mirror[0]; $mName = $mirror[1]
+        (Ctrl $qName).Add_SelectionChanged({
+            if ($script:Suppress) { return }
+            $script:TrimUndoState = $null
+            $script:Suppress = $true
+            try { (Ctrl $mName).SelectedIndex = (Ctrl $qName).SelectedIndex } finally { $script:Suppress = $false }
+            Refresh-UI
+        }.GetNewClosure())
+        (Ctrl $mName).Add_SelectionChanged({
+            if ($script:Suppress) { return }
+            $script:TrimUndoState = $null
+            $script:Suppress = $true
+            try { (Ctrl $qName).SelectedIndex = (Ctrl $mName).SelectedIndex } finally { $script:Suppress = $false }
+            Refresh-UI
+        }.GetNewClosure())
+    }
+    foreach ($k in $LocalizedChoiceSpecs.Keys) {
+        if ($k -in 'Resolution','Upscaler','UpscaleQuality','FrameGen','FrameRate') { continue }
+        $cb = Ctrl "Cb$k"
+        if ($cb) { $cb.Add_SelectionChanged({ if (-not $script:Suppress) { $script:TrimUndoState = $null; Refresh-UI } }) }
+    }
+
+    # Mirror quick checkboxes <-> Settings switches
+    foreach ($chkPair in @(@('ChkArabicMod','ChkArabicModSet'),@('ChkOverlay','ChkOverlaySet'),@('ChkSkipIntro','ChkSkipIntroSet'))) {
+        $a = $chkPair[0]; $b = $chkPair[1]
+        $syncAB = {
+            if ($script:Suppress) { return }
+            $script:Suppress = $true; try { (Ctrl $b).IsChecked = (Ctrl $a).IsChecked } finally { $script:Suppress = $false }
+            Refresh-UI
+        }.GetNewClosure()
+        $syncBA = {
+            if ($script:Suppress) { return }
+            $script:Suppress = $true; try { (Ctrl $a).IsChecked = (Ctrl $b).IsChecked } finally { $script:Suppress = $false }
+            Refresh-UI
+        }.GetNewClosure()
+        (Ctrl $a).Add_Checked($syncAB); (Ctrl $a).Add_Unchecked($syncAB)
+        (Ctrl $b).Add_Checked($syncBA); (Ctrl $b).Add_Unchecked($syncBA)
+    }
+
+    foreach ($chk in @('ChkEnableMods','ChkAutoHygiene','ChkVSync','ChkAllowTearing','ChkEvenPacing','ChkHidePipelineBanner','ChkWeatherFix','ChkRawMouseThread','ChkHeapPassHelpers','ChkKeepSrvLayout','ChkGuardMeshIndirect','ChkDisableEcoQos','ChkRebarLockFree','ChkECoreOffload')) {
         (Ctrl $chk).Add_Checked({ Refresh-UI }); (Ctrl $chk).Add_Unchecked({ Refresh-UI })
     }
     (Ctrl 'TxtGameDir').Add_TextChanged({ Refresh-UI })
@@ -2529,17 +3363,18 @@ try {
     $makeShortcutHandler = {
         param([bool]$direct)
         $isAr = ($s.UiLanguage -eq 'العربية')
-        $r = New-GtaDesktopShortcut -DirectLaunch:$direct -isAr:$isAr
+        $r = New-DesktopShortcut -DirectLaunch:$direct -isAr:$isAr
         if ($r.Ok) {
-            $msg = if ($isAr) { 'تم إنشاء اختصار اللعبة بأيقونتها الرسمية على سطح المكتب بنجاح.' } else { "Created '$($r.Name)' with the official GTA VI icon on your Desktop." }
+            $msg = if ($isAr) { 'تم إنشاء الاختصار على سطح المكتب بنجاح.' } else { "Created '$($r.Name)' on your Desktop." }
             (Ctrl 'TxtSysStatus').Text = $msg
             Show-Msg $msg 'OK' 'Information' $isAr | Out-Null
         } else { Show-Msg $r.Msg 'OK' 'Error' $isAr | Out-Null }
     }
-    (Ctrl 'BtnTopShortcut').Add_Click({ & $makeShortcutHandler $false })
+    (Ctrl 'BtnRailShortcut').Add_Click({ & $makeShortcutHandler $false })
     (Ctrl 'BtnShortcutLauncher').Add_Click({ & $makeShortcutHandler $false })
     (Ctrl 'BtnShortcutDirect').Add_Click({ & $makeShortcutHandler $true })
 
+    # Mods handlers
     (Ctrl 'CbModCat').Add_SelectionChanged({ if (-not $script:Suppress -and $script:ModsLoaded) { Refresh-ModsUI } })
     (Ctrl 'TxtModSearch').Add_TextChanged({ if ($script:ModsLoaded) { Refresh-ModsUI } })
     (Ctrl 'LstCatalogMods').Add_SelectionChanged({ Update-SelectedModDetail })
@@ -2590,9 +3425,9 @@ try {
             Load-Form; Refresh-UI
             if (-not $SmokeTest -and -not $CaptureOut) { Save-Settings $s }
             (Ctrl 'TxtModStatus').Text = if ($s.Dlss5 -ne 'Off') {
-                if ($isAr) { 'تم تفعيل التصيير العصبي (الجيل الخامس) في الإعدادات بنجاح.' } else { 'Enabled DLSS 5 Neural Rendering (75%) in Settings.' }
+                if ($isAr) { 'تم تفعيل التصيير العصبي المتقدم في الإعدادات.' } else { 'Enabled DLSS 5 Neural Rendering (75%) in Settings.' }
             } else {
-                if ($isAr) { 'تم إيقاف التصيير العصبي (الجيل الخامس) في الإعدادات.' } else { 'Disabled DLSS 5 Neural Rendering in Settings.' }
+                if ($isAr) { 'تم إيقاف التصيير العصبي المتقدم.' } else { 'Disabled DLSS 5 Neural Rendering.' }
             }
             return
         }
@@ -2619,12 +3454,13 @@ try {
         } else { (Ctrl 'TxtModStatus').Text = if ($isAr) { 'تعذّر الاتصال لتحديث القائمة.' } else { "Sync failed: $($res.Err)" } }
     })
 
+    # Launch & System handlers
     (Ctrl 'BtnPlay').Add_Click({ Read-Form; Save-Settings $s; Start-Game $s $hw })
     (Ctrl 'BtnBrowse').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
         Add-Type -AssemblyName System.Windows.Forms
         $d = New-Object Windows.Forms.FolderBrowserDialog
-        $d.Description = if ($isAr) { 'اختر مجلد ملفات اللعبة' } else { 'Select your GTA VI Xbox Series folder (containing MicrosoftGame.Config)' }
+        $d.Description = if ($isAr) { 'اختر مجلد ملفات اللعبة' } else { 'Select your game folder (containing MicrosoftGame.Config)' }
         if ($d.ShowDialog() -eq 'OK') { (Ctrl 'TxtGameDir').Text = $d.SelectedPath; Save-Settings $s }
     })
     (Ctrl 'BtnOpenSaves').Add_Click({ $sp = if ($script:TitleId) { Join-Path $DataDir "$($script:TitleId)\saves" } else { $DataDir }; New-Item -ItemType Directory -Force $sp | Out-Null; Start-Process $sp })
@@ -2636,7 +3472,7 @@ try {
     (Ctrl 'BtnLatestBench').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')
         $latest = Get-ChildItem -LiteralPath $LogsDir -Filter 'benchmark-*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($latest) { Start-Process notepad.exe $latest.FullName } else { Show-Msg $(if ($isAr) { 'لا توجد تقارير أداء بعد. يمكنك تشغيل اختبار 30 ثانية أثناء اللعب.' } else { 'No benchmarks yet. Press F6 in-game to run a 30s benchmark.' }) 'OK' 'Information' $isAr | Out-Null }
+        if ($latest) { Start-Process notepad.exe $latest.FullName } else { Show-Msg $(if ($isAr) { 'لا توجد تقارير أداء بعد. اضغط الزر السادس العلوي أثناء اللعب لبدء الاختبار.' } else { 'No benchmarks yet. Press F6 in-game to run a 30s benchmark.' }) 'OK' 'Information' $isAr | Out-Null }
     })
     (Ctrl 'BtnEditBindings').Add_Click({ $bp = Join-Path $Bin 'bindings.ini'; if (Test-Path -LiteralPath $bp) { Start-Process notepad.exe $bp } })
     (Ctrl 'BtnAddDlss').Add_Click({
@@ -2669,11 +3505,11 @@ try {
         $isAr = ($s.UiLanguage -eq 'العربية')
         $txt = if ($isAr) {
 @"
-مركز التحكم الموحّد داخل اللعبة (زر واحد لجميع القوائم):
+مركز التحكم الموحّد داخل اللعبة:
   الزر العاشر العلوي  : فتح مركز التحكم الموحّد (العرض · الرسوميات · المودات · الأدوات)
   الزر الثاني عشر     : فتح تبويب المودات مباشرة (تفعيل وتشغيل فوري)
 
-اختصارات سريعة اختيارية (متوفرة أيضاً داخل تبويب «الأدوات»):
+اختصارات سريعة:
   الزر الثالث العلوي  : عداد الأداء والإطارات
   الزر السادس العلوي  : اختبار الأداء السريع (30 ثانية)
   الزر السابع العلوي  : منظور الشخص الأول
@@ -2683,15 +3519,15 @@ try {
 "@
         } else {
 @"
-UNIFIED IN-GAME HUB (ONE BUTTON FOR EVERYTHING):
+UNIFIED IN-GAME HUB:
   F10      : Open Unified Hub (Display · Graphics · Mods · Tools)
-  F12      : Jump Straight to Live Mods Tab (Enable & Run Mods)
+  F12      : Jump Straight to Live Mods Tab
 
-Optional Direct Shortcuts (all also inside the F10 -> Tools tab):
+Direct Shortcuts:
   F3       : Toggle FPS & Performance HUD
   F6       : Start / Stop 30s FPS Benchmark
   F7       : Toggle First-Person Camera
-  F8       : Toggle Vehicle Camera Auto-Center
+  F8       : Toggle Vehicle Auto-Center
   F9       : Visual Frame & Shadow Reset
   F11      : Toggle Mouse Cursor Lock
   [  /  ]  : Adjust Mouse Sensitivity
@@ -2709,7 +3545,8 @@ Optional Direct Shortcuts (all also inside the F10 -> Tools tab):
     Populate-LocalizedCombos
     Load-Form
     Switch-HeroSlide $script:HeroSceneIdx $false
-    Switch-Tab 'Home'
+    Switch-SettingsSub 'Display'
+    Switch-Tab 'Play'
     Refresh-UI
     Update-RoundedClips
 
@@ -2719,6 +3556,7 @@ Optional Direct Shortcuts (all also inside the F10 -> Tools tab):
         function Save-Shot([string]$outPath) {
             $win.UpdateLayout()
             Update-RoundedClips
+            Update-VramFitUI
             [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
             [System.Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle)
             $rootEl = Ctrl 'RootShell'
@@ -2732,27 +3570,25 @@ Optional Direct Shortcuts (all also inside the F10 -> Tools tab):
             Write-Output "SHOT_OK: $outPath (${w}x${h})"
         }
         $base = $CaptureOut -replace '\.png$',''
-        $progBar.Width = 145
-        # 1) Arabic Home (Rooftop Full-Bleed Frosted Glass)
-        $s.UiLanguage = 'العربية'; Populate-LocalizedCombos; Load-Form; Switch-HeroSlide 0 $false; Switch-Tab 'Home'; Refresh-UI
-        Save-Shot "$base-home-ar.png"
-        # 2) Arabic Home Slide 2 (Car — proves full-bleed clean framing & zero black edges!)
-        Switch-HeroSlide 1 $false; $progBar.Width = 220
-        Save-Shot "$base-slide2-ar.png"
-        # 3) Arabic Home Slide 4 (Lucia Character Spotlight!)
-        Switch-HeroSlide 3 $false; $progBar.Width = 90
-        Save-Shot "$base-slide4-lucia-ar.png"
-        # 4) Arabic Mods Tab (Frosted Glass over live GTA VI art — 100% pure Arabic!)
-        Switch-HeroSlide 0 $false; Switch-Tab 'Mods'; Refresh-ModsUI
+        $progBar.Width = 110
+        # 1) Arabic Play (VODKA layout mirrored RTL + ViceCore Sunset style + VRAM Fit Bar + Official Art Banner)
+        $s.UiLanguage = 'العربية'; Populate-LocalizedCombos; Load-Form; Switch-HeroSlide 0 $false; Switch-Tab 'Play'; Refresh-UI
+        Save-Shot "$base-play-ar.png"
+        # 2) Arabic Settings (Display & Engine sub-tabs)
+        Switch-Tab 'Settings'; Switch-SettingsSub 'Display'
+        Save-Shot "$base-settings-display-ar.png"
+        Switch-SettingsSub 'Engine'
+        Save-Shot "$base-settings-engine-ar.png"
+        # 3) Arabic Mods & System
+        Switch-Tab 'Mods'; Refresh-ModsUI
         Save-Shot "$base-mods-ar.png"
-        # 5) Arabic Settings Tab (Frosted Glass over live GTA VI art — 100% pure Arabic!)
-        Switch-Tab 'Settings'
-        Save-Shot "$base-settings-ar.png"
-        # 6) English Home & Settings (100% pure English!)
-        $s.UiLanguage = 'English'; Populate-LocalizedCombos; Load-Form; Switch-HeroSlide 0 $false; Switch-Tab 'Home'; Refresh-UI
-        Save-Shot "$base-home-en.png"
-        Switch-Tab 'Settings'
-        Save-Shot "$base-settings-en.png"
+        Switch-Tab 'System'
+        Save-Shot "$base-system-ar.png"
+        # 4) English Play & Settings (LTR VODKA Layout)
+        $s.UiLanguage = 'English'; Populate-LocalizedCombos; Load-Form; Switch-HeroSlide 0 $false; Switch-Tab 'Play'; Refresh-UI
+        Save-Shot "$base-play-en.png"
+        Switch-Tab 'Settings'; Switch-SettingsSub 'Upscale'
+        Save-Shot "$base-settings-upscale-en.png"
         $win.Close()
         exit 0
     }
@@ -2764,9 +3600,10 @@ Optional Direct Shortcuts (all also inside the F10 -> Tools tab):
             $swSet = [System.Diagnostics.Stopwatch]::StartNew()
             Switch-Tab 'Settings'
             $setMs = $swSet.ElapsedMilliseconds
-            Switch-Tab 'Home'
+            Switch-Tab 'Play'
             $l = Get-Launch $hw $s
-            [Console]::WriteLine("WPF_WINDOW_OK: BootMs=$ms | SettingsTabMs=$setMs | Version=$Version | GPU=$($hw.Gpu) ($($hw.VramGB)GB) | Score=$($hw.Score) | FPS=$($l.Game.frame_rate) | AntiLag=$($l.Game.antilag2) | EnvLocks=$($l.Env.Contains('LARP_UPSCALER_SCALE')) | AutoCycle=$($script:AutoCycleOn) | Mods=$($script:CatalogCount)")
+            $fit = Measure-VramFit $hw $s
+            [Console]::WriteLine("WPF_WINDOW_OK: BootMs=$ms | SettingsTabMs=$setMs | Version=$Version | GPU=$($hw.Gpu) ($($hw.VramGB)GB) | Score=$($hw.Score) | VramFit=$($fit.EstGB)/$($fit.BudgetGB)GB($($fit.Verdict)) | FPS=$($l.Game.frame_rate) | HeapHelpers=$($l.Env.LARP_HEAP_PASS_HELPERS) | EcoQos=$($l.Env.LARP_DISABLE_ECOQOS) | AutoCycle=$($script:AutoCycleOn) | Mods=$($script:CatalogCount) | GameDirEmpty=$([string]::IsNullOrWhiteSpace($s.GameDir))")
             $win.Close()
         })
         [void]$win.ShowDialog()

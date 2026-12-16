@@ -175,11 +175,11 @@ impl Pending {
         // since makes it now; one asking later finds it released.
         // One a draw of an earlier run asked for is made and kept, as if
         // asked for already ([`drawn_before`]).
-        let drawn = !self.computes() && drawn_before(&self.key);
+        let drawn = !self.computes() && drawn_before(&self.key) && card_preload_allowed();
         // A compute pipeline dispatches of earlier runs asked for is kept as
         // one drawn is; the rest are made only for their blobs and released
         // ([`keep_compute`]), made again when a dispatch asks.
-        let kept_compute = self.computes() && keep_compute(&self.key);
+        let kept_compute = self.computes() && keep_compute(&self.key) && card_preload_allowed();
         let warming = !drawn && !kept_compute && self.asked.load(Ordering::Relaxed) == u64::MAX;
         let manifest_warming = !self.computes() && warming;
         let expected = if manifest_warming { super::manifest::expected(&self.key) } else { None };
@@ -599,6 +599,51 @@ static RELEASED: AtomicU64 = AtomicU64::new(0);
 /// Of [`KEPT_FOR_DRAWS`]: kept from their making on because a draw of an
 /// earlier run asked for them ([`drawn_before`]).
 static KEPT_DRAWN: AtomicU64 = AtomicU64::new(0);
+
+/// The card's use, in tenths of its budget, past which no more pipelines
+/// are kept at startup: the rest stay as blobs on disk and load on demand.
+/// Each kept host pipeline's code lives in VRAM on AMD (`vodka-rdna` `f48ed06`),
+/// so after long sessions an uncapped `drawn-pipelines.txt` can starve world
+/// copies and trigger `0x887A0006` device removal when FSR FG initializes.
+/// Six tenths leaves world copies a fifth of the budget under their 80% cap.
+const PRELOAD_CARD_TENTHS: u64 = 6;
+
+static PRELOAD_CARD_STOPPED: AtomicBool = AtomicBool::new(false);
+static PRELOAD_CARD_SKIPPED: AtomicU64 = AtomicU64::new(0);
+
+/// Whether the card's `(budget, used)` leaves room to keep another
+/// preloaded pipeline ([`PRELOAD_CARD_TENTHS`]). With no figures, it does.
+fn card_allows_preload(card: Option<(u64, u64)>) -> bool {
+    match card {
+        Some((budget, used)) => used <= budget / 10 * PRELOAD_CARD_TENTHS,
+        None => true,
+    }
+}
+
+/// Checks whether DXGI VRAM usage is still within the 60% preload ceiling.
+/// Once crossed, latches `PRELOAD_CARD_STOPPED` for startup preloads so the
+/// remaining warm-start pipelines load on demand instead of exhausting VRAM.
+fn card_preload_allowed() -> bool {
+    if PRELOAD_CARD_STOPPED.load(Ordering::Relaxed) {
+        PRELOAD_CARD_SKIPPED.fetch_add(1, Ordering::Relaxed);
+        return false;
+    }
+    let card = crate::cardmem::figures().map(|f| (f.budget, f.used));
+    if !card_allows_preload(card) {
+        if !PRELOAD_CARD_STOPPED.swap(true, Ordering::Relaxed) {
+            let (budget_mb, used_mb) = card.map_or((0, 0), |(b, u)| (b >> 20, u >> 20));
+            tracing::info!(
+                card_used_mb = used_mb,
+                card_budget_mb = budget_mb,
+                ceiling_mb = (budget_mb / 10) * PRELOAD_CARD_TENTHS,
+                "pipelines: card memory reached the preload ceiling; the remaining preloads load on demand"
+            );
+        }
+        PRELOAD_CARD_SKIPPED.fetch_add(1, Ordering::Relaxed);
+        return false;
+    }
+    true
+}
 
 /// `LARP_KEEP_DRAWN` (default on; `0` or `off` turns it off): the graphics
 /// pipelines draws ask for are listed on disk (`super::created::note_drawn`),
@@ -2135,6 +2180,8 @@ fn say_drained() {
             kept_for_draws = KEPT_FOR_DRAWS.load(Ordering::Relaxed),
             kept_drawn_before = KEPT_DRAWN.load(Ordering::Relaxed),
             kept_compute = KEPT_COMPUTE.load(Ordering::Relaxed),
+            preload_card_stopped = PRELOAD_CARD_STOPPED.load(Ordering::Relaxed),
+            preload_card_skipped = PRELOAD_CARD_SKIPPED.load(Ordering::Relaxed),
             released_unasked = RELEASED.load(Ordering::Relaxed),
             not_made_blob_on_disk = super::blobs::PASSED_OVER.load(Ordering::Relaxed),
             manifest_skipped = super::manifest::SKIPPED.load(Ordering::Relaxed),
@@ -2544,5 +2591,16 @@ mod tests {
         let [base, variant] = [a1.stage_keys().collect::<Vec<_>>(), quad.stage_keys().collect::<Vec<_>>()];
         assert_eq!(base[0], variant[0]);
         assert_ne!(base[1], variant[1]);
+    }
+
+    #[test]
+    fn card_preload_ceiling_leaves_room_for_world_copies() {
+        let budget = 10u64 << 30;
+        let ceiling = budget / 10 * PRELOAD_CARD_TENTHS;
+        assert!(card_allows_preload(Some((budget, ceiling))));
+        assert!(!card_allows_preload(Some((budget, ceiling + 1))));
+        // World copies keep a fifth of the budget under their 80% cap.
+        assert_eq!(budget / 10 * 8 - ceiling, budget / 10 * 2);
+        assert!(card_allows_preload(None));
     }
 }

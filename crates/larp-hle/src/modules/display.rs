@@ -133,13 +133,62 @@ fn last_error() -> HRESULT {
     (0x8007_0000 | (code & 0xffff)) as i32
 }
 
-// shortcut: screenshots fail as if capture were unavailable. Taking one needs
-// a hook in the GPU side: the last presented frame read back as BGRA8 (size,
-// row pitch, bytes) on request, e.g. `larp_gpu::last_frame() ->
-// Option<Frame>`, copied from the back buffer after `PresentX`.
-extern "system" fn take_screenshot(_: This, _user: *const c_void, _result: *mut c_void) -> HRESULT {
-    tracing::debug!("screenshot: not taken");
-    NOT_SUPPORTED
+/// `XAppCaptureTakeScreenshotResult`; 250 is the header's
+/// `APPCAPTURE_MAX_LOCALID_LENGTH`.
+#[repr(C)]
+struct Screenshot {
+    local_id: [u8; 250],
+    /// `XAppCaptureScreenshotFormatFlag`: 1 SDR, 2 HDR.
+    formats: u16,
+}
+const _: () = assert!(size_of::<Screenshot>() == 252);
+
+impl Screenshot {
+    fn new(id: &str) -> Self {
+        let mut local_id = [0; 250];
+        let n = id.len().min(local_id.len() - 1);
+        local_id[..n].copy_from_slice(&id.as_bytes()[..n]);
+        Self {
+            local_id,
+            formats: 1,
+        }
+    }
+}
+
+/// Destination folder for in-game Photo Mode screenshots (`LARP_SCREENSHOTS_DIR`
+/// override, or `<USERPROFILE>\Pictures\ViceCore`).
+fn screenshots_folder() -> Option<std::path::PathBuf> {
+    let folder = match std::env::var_os("LARP_SCREENSHOTS_DIR").filter(|s| !s.is_empty()) {
+        Some(custom) => std::path::PathBuf::from(custom),
+        None => std::path::PathBuf::from(std::env::var_os("USERPROFILE")?)
+            .join("Pictures")
+            .join("ViceCore"),
+    };
+    std::fs::create_dir_all(&folder).ok()?;
+    Some(folder)
+}
+
+/// Captures the next presented frame at full resolution into [`screenshots_folder`]
+/// (`vodka-rdna` #175, GPL-3.0-or-later).
+extern "system" fn take_screenshot(_: This, _user: *const c_void, result: *mut c_void) -> HRESULT {
+    if result.is_null() {
+        return 0x8007_0057u32 as HRESULT;
+    }
+    let Some(folder) = screenshots_folder() else {
+        tracing::warn!("screenshot: not taken; no pictures folder");
+        return NOT_SUPPORTED;
+    };
+    let mut t = windows_sys::Win32::Foundation::SYSTEMTIME::default();
+    // SAFETY: plain query into a local structure.
+    unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t) };
+    let id = format!(
+        "{:04}-{:02}-{:02}_{:02}-{:02}-{:02}-{:03}",
+        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds
+    );
+    let path = folder.join(format!("{id}.png"));
+    tracing::info!(path = %path.display(), "screenshot: the next frame is saved");
+    larp_gpu::capture::shoot(path);
+    put(result.cast(), Screenshot::new(&id))
 }
 
 static HDR_VTABLE: Methods<5> = Methods([
@@ -159,11 +208,34 @@ static SHELL_VTABLE: Methods<6> = Methods([
     close_deferral as *const (),   // 0x28
 ]);
 
-static CAPTURE_VTABLE: Methods<6> = Methods([
+static CAPTURE_VTABLE: Methods<14> = Methods([
     missing::<0> as *const (),
     add_ref as *const (),
     add_ref as *const (),
     missing::<3> as *const (),    // 0x18 diagnostic screenshot
     missing::<4> as *const (),    // 0x20 diagnostic clip
     take_screenshot as *const (), // 0x28
+    missing::<6> as *const (),
+    missing::<7> as *const (),
+    missing::<8> as *const (),
+    missing::<9> as *const (),
+    missing::<10> as *const (),
+    missing::<11> as *const (),
+    missing::<12> as *const (),
+    missing::<13> as *const (),
 ]);
+
+#[cfg(test)]
+mod tests {
+    use super::Screenshot;
+
+    #[test]
+    fn a_screenshots_id_is_cut_and_ends_in_nul() {
+        assert_eq!(&Screenshot::new("abc").local_id[..4], b"abc\0");
+        let long = Screenshot::new(&"x".repeat(400));
+        assert_eq!(
+            (long.local_id[248], long.local_id[249], long.formats),
+            (b'x', 0, 1)
+        );
+    }
+}
