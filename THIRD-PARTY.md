@@ -2,7 +2,7 @@
 
 ViceCore is built on open-source software and redistributable SDK components. All original licenses and copyrights remain with their respective authors:
 
-1. **Upstream Compatibility Runtime (`larpcity/larp` & community contributors)**
+1. **Upstream Compatibility Runtime (`larpcity/larp`, `larp-amd`, `VODKA`, `vodka-rdna`, `VictoryX-dev/Revive`, `iamsandakelum/ravana`, `MiniXS` & community contributors)**
    - License: GNU General Public License v3.0 or later (`GPL-3.0-or-later`, see `LICENSE`).
 2. **DirectX 12 Agility SDK (`bin\D3D12\D3D12Core.dll`)**
    - Publisher: Microsoft Corporation (Microsoft DirectX 12 Agility SDK License).

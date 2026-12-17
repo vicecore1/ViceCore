@@ -1,4 +1,4 @@
-# ViceCore — Windows x64 Xbox Series (Scarlett) GDK & D3D12 Runtime (`v1.3.3`)
+# ViceCore — Windows x64 Xbox Series (Scarlett) GDK & D3D12 Runtime (`v1.4.0`)
 
 **ViceCore** is an open-source (`GPL-3.0-or-later`) Windows x64 **Xbox Series X|S (Scarlett / Gen9)** GDK compatibility layer, **RDNA2 shader recompiler**, and bilingual desktop launcher written in Rust. It translates console **PE32+** executables, **`d3d12_xs`** graphics command lists, **`xgameruntime` / `KernelX` / `XMem`** calls, **`DirectStorage` / `BCPack`** streams, and **`XMA2` / Opus** audio natively onto **Windows 10/11 DirectX 12** with Hardware DXR 1.1.
 
@@ -8,11 +8,41 @@
 
 ## Quick Start (Packaged Release)
 
-1. Download **`ViceCore-v1.3.3.zip`** and **`ViceCore-v1.3.3-SHA256SUMS.txt`** from [GitHub Releases](https://github.com/vicecore1/ViceCore/releases/latest).
+1. Download **`ViceCore-v1.4.0.zip`** and **`ViceCore-v1.4.0-SHA256SUMS.txt`** from [GitHub Releases](https://github.com/vicecore1/ViceCore/releases/latest).
 2. Extract the archive to an SSD (keep the full folder structure intact).
 3. Double-click **`ViceCore.cmd`** at the root of the extracted folder.
 4. Click **Select Folder...** and choose your title folder containing `MicrosoftGame.Config`.
 5. Pick a preset (`Balanced`, `Performance`, `Ultra Smooth 2x`, or `Custom`) — check the live **Approx. VRAM fit** bar — and click **PLAY GAME**.
+
+> **Upgrading from `v1.3.x`:** Because `v1.4.0` updates the RDNA2 → DXIL shader recompiler and 7 compiled ray-tracing replacement shaders, your local shader cache automatically refreshes **once** on first launch. With default **Full** pipeline pre-compile (`LARP_PIPELINE_HOLD=all`), compilation finishes cleanly at the menu so gameplay starts with `0 queued` pipelines.
+
+---
+
+## What's New in `v1.4.0`
+
+### 1. RDNA2 → DXIL Shader & Ray-Tracing Correctness (`larp-shader`, `shaders/replace`)
+- **Wave32 `v_mbcnt` Lane Masking on 64-Lane Waves (`larp#2257`):** Masks wave32 pixel/vertex all-lane `v_mbcnt_lo_u32_b32` indices to `0..31` and folds `v_mbcnt_hi_u32_b32` to `0` on 64-lane AMD host waves, fixing banding artifacts in lane-dithered glass and lighting passes.
+- **Empty Edge-Block Elimination (`LARP_JOIN_EDGES`, `larp ca64b8f7`):** Strips empty forward-edge blocks ahead of loop joins before latch unification (enabled by default on native Windows, off under Wine/vkd3d-proton), lowering VGPR spikes on AMD D3D12 without moving instructions.
+- **Skipped-Region Scalar Wave Broadcast (`LARP_SKIPPED_SCALARS`, `emit/origins.rs`):** Adds `Origins` equivalence tracking and wave-wide `WaveActiveOp(UMax)` + `WaveReadLaneAt` broadcast for SGPR scalars written inside compute regions skipped by per-lane `s_cbranch_execz` (enabled by default; override with `0`).
+- **Exact Signed-Overflow SCC (`larp#1837`):** Emits true signed-overflow `SCC` flags for `s_add_i32`, `s_sub_i32`, and sign-extended `s_addk_i32`.
+- **Bitwise `abs`/`neg`, Exact `v_cvt_rpi_i32_f32`, & `image_get_lod` (`larp#2095`):** Uses bitwise sign-bit masks (`modified_src_bits`) on `v_mov_b32` and `v_cndmask_b32` (preserving denormals and NaN payloads), exact `floor + frac >= 0.5` rounding for `v_cvt_rpi_i32_f32`, and spatial-only coordinate reads for `image_get_lod`.
+- **Fog Tile-List Bounds Guard (`larp#2998` / `#6302`):** Adds `emit/by_hash/fog_tile_bounds.rs` so `CS_GenerateRayCoords` (`022eb4531da1421b`) never reserves compacted list slots for out-of-bounds padding tiles on non-even dispatches.
+- **Per-Site Parked-Scalar Unspill Webs (`larp#5459`):** Groups neighboring parked-scalar VGPR lanes into disjoint pair webs (`site_webs`) when other sites reuse one of those lanes for unrelated scalars.
+- **Lane-Pairs Ballot & `WaveReadLaneAt` Fixes (`larp#5604`):** Rewrites Wave64 ballot dword-1 extracts inside conditional regions and selects halves using `(lane & 32) == 0` for `WaveReadLaneAt`.
+- **Bit-Level `tmin` / `tmax` Ray Validation (`larp#4550` & `#4871`):** Uses bit-level endpoint comparison in `emit/rayquery.rs` (immune to FTZ subnormal flush) and clamps negative / `-0.0` `tmin` to `+0.0` while preserving `NaN` across 7 replacement RT compute shaders (recompiled and validated with `dxc.exe`).
+
+### 2. GPU, Ray Tracing, Sampler, Descriptor & D3D12 Runtime Fixes (`larp-gpu`)
+- **DLSS 4096 px Cap & Auto Preset `K` / `M` (`larp#6127`, `#6611`):** Enforces the 4096 px (`MAX_TILES = 256`) tiled-lighting render cap, selects DLSS Preset `K` automatically on RTX 20/30 (`0x1E00..=0x25FF`) vs `M` on Ada/Blackwell, and strictly validates `LARP_DLSS_PRESET`.
+- **Sampler Sanitization & Aniso/Point-Mip Capability (`larp#6531`):** Queries `D3D12_OPTIONS19::AnisoFilterWithPointMipSupported` and sanitizes `NaN`/infinite/out-of-range LOD, mip bias, address modes, comparison functions, and border colors.
+- **Deferred Buffer-View Slot Recycling (`larp#6652`):** Holds freed buffer-view host slots and strides in `slotfree` until in-flight command lists retire, preventing use-after-free descriptor glitches.
+- **D3D12 Command-Recording Guards (`larp#6533`):** Guards `copy_resource` self-copies, overlapping/degenerate `copy_texture_region` boxes, zero-flag `clear_dsv`, `resolve_queries` 8-byte alignment & checked overflow, and `execute_indirect` stride/alignment/bounds.
+- **Wine/Proton NVIDIA RT `ALLOW_UPDATE` Safety (`larp#6204`):** Keeps whole BLAS builds and emits post-copy UAV barriers under NVIDIA Wine/Proton.
+
+### 3. Carried-Forward Features (`v1.3.x`)
+- **Crisp TrueType Overlay & Full Pipeline Pre-Compile:** Zero descender clipping, exact flush-right HUD alignment, `0.1 MB/frame` copy readout, `DLSS 5` status row, and default `LARP_PIPELINE_HOLD=all` (`0 queued` in-game).
+- **Cross-Vendor DLSS 5 Neural Rendering (`F5`):** Runs via signed NVIDIA NGX / `openNR` on RTX GPUs or via the built-in D3D12 Compute pass on AMD Radeon and Intel Arc, tuned live with **`F5`**.
+- **Parallel Burst Buffer-View Remake, 60% VRAM Preload Ceiling, & Expanded Descriptor Log (`32,768`).**
+- **Bilingual Sidebar Launcher (`1220x780`):** Full `16:9` artwork showcase, Live Facts strip, Approx. VRAM fit bar + Trim/Undo, 9 categorized Settings sections, 74-mod catalog, pure Arabic/English.
 
 ---
 
@@ -20,62 +50,33 @@
 
 | Subsystem | Workspace Crate(s) | Status | Technical Notes |
 |---|---|---|---|
-| **PE32+ Loader & Import Hardening** | `crates/larp-pe`, `crates/larp-loader` | ✅ Implemented | Maps Xbox Series PE32+ images, TLS/relocations, IAT hooks; blocks path traversal (`../`), external symlinks, and NTFS ADS |
-| **GDK / KernelX / XMem HLE** | `crates/larp-hle` | ✅ Implemented | `xgameruntime`, `KernelX`, `XMem`, early low-4 GiB VA cushion, Windows 11 EcoQoS opt-out (`LARP_DISABLE_ECOQOS`), full-res Photo Mode screenshots (`XAppCaptureTakeScreenshot`) |
-| **D3D12_XS → Host D3D12 Runtime** | `crates/larp-gpu` | ✅ Implemented | Parallel burst heap buffer-view helpers (`heappass.rs`), 64-stripe descriptor locks, 32,768-entry descriptor change log, 60% VRAM preload ceiling (`PRELOAD_CARD_TENTHS`), scoped enhanced barriers, optional indirect mesh guard (`LARP_GUARD_MESH_INDIRECT=1`) |
-| **RDNA2 → DXIL Shader Recompiler** | `crates/larp-shader`, `crates/larp-pipeline` | ✅ Implemented | Translates console RDNA2 ISA to DXIL with native `Ubfe`/`Ibfe`, wave-uniform & packed-pair folds, safe AMD Fast-FP, and warm pipeline manifest (`VCMANF01`) |
-| **DirectStorage & BCPack Formats** | `crates/larp-formats`, `crates/larp-hle` | ✅ Implemented | Hardware/CPU `DirectStorage` queue priority (`LARP_DSTORAGE_PRIORITY`), RAM & CPU-aware worker capping, `BCPack` decompression, SplitMix64 sharded texture workers |
-| **XMA2 & Opus Audio Pipeline** | `crates/larp-formats`, `crates/larp-hle` | ✅ Implemented | Multi-threaded `XMA2` & Opus decoding with 1 ms timer preservation across EcoQoS fallbacks and configurable DSP reverb |
-| **Upscalers & Frame Generation** | `crates/larp-gpu`, `apps/larp` | ✅ Implemented | AMD FSR 3.1 / FSR 4 + async Present-Queue FSR FG, NVIDIA DLSS SR / DLSS 5 Neural Rendering / DLSS FG & MFG (`2x`–`4x`), Intel XeSS 2 + XeSS FG (`2x`), opt-in `dlssg_for_sm86` & `OptiScaler` |
-| **In-Game Hub, Mods & Localization** | `crates/larp-hle`, `crates/larp-gpu` | ✅ Implemented | Unified 4-tab `F10` Hub, `F12` Live Mods Manager (`.dll`/`.asi`/`.luau`), `F6` 30s benchmark scorecard, `F3` perf overlay, non-destructive Arabic RTL hook |
-| **Sidebar Desktop Launcher** | `ViceCore.cmd`, `launcher/vicecore.ps1` | ✅ Implemented | Clean sidebar shell with Live Facts strip, live **Approx. VRAM fit** bar + **Trim to fit / Undo**, 5 simplified Settings sub-tabs (40 plain-language controls), 74-mod catalog, pure Arabic/English (`~2 ms` Settings tab) |
+| **PE32+ Loader & Import Hardening** | `crates/larp-pe`, `crates/larp-loader` | ✅ Implemented | Maps Xbox Series PE32+ images, TLS/relocations, IAT hooks; blocks path traversal, external symlinks, and NTFS ADS |
+| **GDK / KernelX / XMem HLE** | `crates/larp-hle` | ✅ Implemented | `xgameruntime`, `KernelX`, `XMem`, early low-4 GiB VA cushion, Windows 11 EcoQoS opt-out (`LARP_DISABLE_ECOQOS`), full-res PNG screenshots |
+| **D3D12_XS → Host D3D12 Runtime** | `crates/larp-gpu` | ✅ Implemented | Parallel burst buffer-view remake (`heappass.rs`), 64-stripe locks, `slotfree` deferred recycling, D3D12 command guards, sampler sanitization, 60% VRAM preload cap |
+| **RDNA2 → DXIL Shader Recompiler** | `crates/larp-shader`, `crates/larp-pipeline` | ✅ Implemented | Wave32 `v_mbcnt` fix, `LARP_JOIN_EDGES`, `LARP_SKIPPED_SCALARS`, signed-overflow SCC, fog tile bounds, bit-level `tmin` validation, warm manifest (`VCMANF01`) |
+| **DirectStorage & BCPack Formats** | `crates/larp-formats`, `crates/larp-hle` | ✅ Implemented | `DirectStorage` queue priority, RAM/CPU-aware worker capping, `BCPack` decompression, SplitMix64 sharded texture workers |
+| **XMA2 & Opus Audio Pipeline** | `crates/larp-formats`, `crates/larp-hle` | ✅ Implemented | Multi-threaded `XMA2` & Opus decoding with 1 ms timer preservation and configurable DSP reverb |
+| **Upscalers & Frame Generation** | `crates/larp-gpu`, `apps/larp` | ✅ Implemented | AMD FSR 3.1 / FSR 4 + async Present-Queue FSR FG, NVIDIA DLSS SR (auto Preset `K`/`M`) / DLSS 5 NR (`F5`) / DLSS FG & MFG, Intel XeSS 2 + XeSS FG |
+| **In-Game Hub, Mods & Localization** | `crates/larp-hle`, `crates/larp-gpu` | ✅ Implemented | Unified `F10` Hub, `F12` Live Mods Manager (`.dll`/`.asi`/`.luau`), `F6` 30s benchmark, `F3` perf overlay, `F5` DLSS 5 panel, Arabic RTL hook |
+| **Sidebar Desktop Launcher** | `ViceCore.cmd`, `launcher/vicecore.ps1` | ✅ Implemented | Clean sidebar shell with Live Facts strip, Approx. VRAM fit bar, 5 Settings sub-tabs, 74-mod catalog, pure Arabic/English |
 
 ---
 
-## Key Engineering Improvements in `v1.3.3`
-
-### 1. Zero-Cache-Rebuild Runtime & GPU Stability Upgrades
-- **Parallel Burst Buffer-View Remake (`crates/larp-gpu/src/heappass.rs`, `draw.rs`):** Remakes bursts of 64+ heap buffer views concurrently across CPU helper threads (`LARP_HEAP_PASS_HELPERS`, enabled by default) paired with our 64-stripe `made_locks`, eliminating weapon-draw stutters in combat.
-- **Warm-Start 60% VRAM Preload Ceiling (`crates/larp-gpu/src/pipeline/make.rs`):** Caps startup `drawn_before` / `keep_compute` pipeline retention once DXGI VRAM usage reaches 60% (`PRELOAD_CARD_TENTHS = 6`), preventing warm-start VRAM exhaustion and `0x887A0006` device removals on 8–12 GB GPUs when Frame Generation initializes.
-- **Expanded Descriptor Change Log (`crates/larp-gpu/src/descriptor/stage.rs`):** Bumps change history from `4,096` → `32,768` entries while keeping `met_since()` bounded to `MET_LOOK = 4,096`, preventing full-heap rescan hitches under burst allocations.
-- **Barrier & Layout Follow-Up Fixes (`crates/larp-gpu/src/barriers.rs`, `host.rs`):** Fixes `side_with()` so `LAYOUT_GENERIC_READ` / `LAYOUT_DIRECT_GENERIC_READ` always retain `ACCESS_COPY_SOURCE | SYNC_COPY` under `LARP_KEEP_SRV_LAYOUT=1`, adds `depth_uav_already_copy_source()`, zero-allocation `layout_for_first_subresource()`, and collapses uniform subresource transitions to `WHOLE`.
-- **Opt-In Indirect Mesh Argument Guard (`crates/larp-gpu/src/indirect.rs`, `draw.rs`):** `LARP_GUARD_MESH_INDIRECT=1` clamps unfilled indirect mesh dispatches into list scratch space to guard against RDNA3 device hangs.
-- **Windows 11 EcoQoS Opt-Out (`crates/larp-hle/src/runtime.rs`):** Opts out of `PROCESS_POWER_THROTTLING_EXECUTION_SPEED` while preserving the 1 ms mixer timer resolution opt-out (`LARP_DISABLE_ECOQOS=0` reverts).
-- **SplitMix64 Texture Worker Sharding & DirectStorage Worker Clamping (`texevents.rs`, `dstorage.rs`):** Eliminates 64 KiB-aligned texture shard collisions and clamps DirectStorage workers cleanly on 6–7 thread CPUs.
-- **In-Game Photo Mode Screenshots (`crates/larp-gpu/src/capture.rs`, `crates/larp-hle/src/modules/display.rs`):** Implements `XAppCaptureTakeScreenshot` saving full-resolution PNGs to `%USERPROFILE%\Pictures\ViceCore` (or `LARP_SCREENSHOTS_DIR`).
-- **Non-Invalidating Warm Pipeline Manifest (`VCMANF01`):** Keeps all new `v1.3.3` runtime environment variables inside `RUNTIME_ONLY` in `pipeline/manifest.rs` so existing shader caches stay 100% valid.
-
-### 2. Crisp Performance Overlay & Full Pipeline Pre-Compile (`v1.3.3`)
-- **TrueType Overlay Precision (`overlay.rs` + `overlay/font.rs`):** Fixed Win32 GDI cell-height calculation (`select_fitting_font` with positive cell height + vertical/horizontal `GetTextExtentPoint32W` guard) so lowercase descenders (`g`, `y`, `p`, `q`, `j`) and Arabic tails never clip at `1080p` / `1440p` / `4K`. Added exact pixel flush-right alignment for every telemetry value column, tight proportional `Band::Head` FPS spacing, `0.1 MB/frame` copy precision below `10 MB/frame`, and an active `DLSS 5` status readout when Neural Rendering is enabled.
-- **Full Pipeline Pre-Compile Hold by Default (`LARP_PIPELINE_HOLD=all`):** Finishes every queued pipeline at the title screen using full CPU parallelism before entering gameplay (`0 queued` pipelines in-game, zero background compiler stutter, smoother `1%` / `0.1%` lows). Users who prefer instant entry can optionally switch **Pipeline Pre-Compile Hold** to **Fast Start** (4 background workers) in Engine settings with zero shader cache rebuild.
-
-### 3. Cross-Vendor DLSS 5 Neural Rendering (`F5`) & Full `16:9` Launcher
-- **Cross-Vendor DLSS 5 Option (AMD, NVIDIA & Intel):** Works automatically via signed NVIDIA NGX / pinned `openNR` on RTX GPUs or via the built-in D3D12 Compute Neural-Style Rendering pass (`crates/larp-gpu/src/dlss/nr/shader.hlsl`, `g_mode = 2`: edge-preserving multi-scale micro-structure, local bilateral tone mapping, YCbCr skin-tone preservation, and 4 style profiles) on AMD Radeon (RDNA2/3/4), Intel Arc, and any DX12 GPU. Also includes optional pre-D3D12 `LARP_DLSS_NR_AMD=1` support for external AMD HIP runtimes.
-- **Dedicated `F5` Live In-Game Settings Panel:** Press **`F5`** anytime in-game to open the dedicated DLSS 5 panel and tune On/Off, working resolution (`100% / 75% / 50%`), Style (`Natural / Photoreal / Cinematic / Vivid`), Strength (`0%–150%`), Micro-Detail, Dynamic Lighting, and Skin Protection live with zero shader cache rebuild.
-- **Unmodified Native Mod Hotkeys:** DLSS 5 is a first-class Graphics option (not a mod); every installed `.dll`/`.asi`/`.luau` mod runs unmodified with its own original activation hotkey.
-- **Full `16:9` Uncropped Showcase (`560×315`, zero navigation bar clutter)** paired with a side-by-side Live Status + Approx. VRAM Fit + Preset card.
-
-### 3. Spacious, Crash-Free Categorized Sidebar Architecture
-- **Zero-Crash Event Architecture:** Eliminated PowerShell 5.1 ThreadPool runspace crashes on the System tab (replaced with isolated async `[PowerShell]::Create()` polling) and `.GetNewClosure()` mirror scope traps on quick controls, backed by a global `Dispatcher.UnhandledException` guard (`33/33` buttons, `31/31` combos, `20/20` switches stress-tested with `0` errors).
-- **Spacious Cohesive Design (`1220x780`, resizable + maximize):** Refined matte obsidian slate palette (`#0D0E13` / `#14161E` / `#1B1E28`) with a single unified sunset accent, razor-sharp `256x256` decoded brand emblem, prominent `224 px` bright artwork auto-showcase, and live **Approx. VRAM fit** bar with **Trim to fit / Undo**.
-- **9 Categorized Settings Sections:** All 40 controls are grouped inside 9 clearly titled Category Cards (each with an accent bar, title, subtitle, and option count) filterable via `All` + 5 instant group pills in pure Arabic and pure English (`~2 ms` tab switch).
-
----
-
-## Key Runtime Environment Variables
+## Key Runtime & Translator Environment Variables
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `LARP_HEAP_PASS_HELPERS` | `1` (auto 2–6 threads) | Parallelizes 64+ heap buffer-view bursts across helper threads to remove combat hitches |
-| `LARP_DISABLE_ECOQOS` | `1` | Opts out of Windows 11 CPU power throttling while preserving 1 ms audio timer resolution |
-| `LARP_WARM_MANIFEST` | `1` | Enables fast warm pipeline manifest (`VCMANF01`) skipping redundant shader translation |
+| `LARP_PIPELINE_HOLD` | `all` | Pre-compiles queued pipelines at the menu so gameplay runs with `0 queued` |
+| `LARP_JOIN_EDGES` | `1` (Win) / `0` (Wine) | Strips empty forward-edge blocks before latch unification to cut AMD VGPR spikes |
+| `LARP_SKIPPED_SCALARS` | `1` | Broadcasts SGPR scalars written inside per-lane skipped compute regions wave-wide |
+| `LARP_DLSS_PRESET` | auto (`K` / `M`) | Overrides DLSS SR preset (auto `K` on RTX 20/30, `M` on Ada/Blackwell) |
+| `LARP_HEAP_PASS_HELPERS` | `1` (auto 2–6 threads) | Parallelizes 64+ heap buffer-view bursts across helper threads |
+| `LARP_DISABLE_ECOQOS` | `1` | Opts out of Windows 11 CPU power throttling while preserving 1 ms audio timer |
+| `LARP_WARM_MANIFEST` | `1` | Enables fast warm pipeline manifest (`VCMANF01`) |
 | `LARP_REBAR_LOCKFREE` | `1` | Lock-free ReBAR direct WC uploads without global mutex stalls |
-| `LARP_ECORE_OFFLOAD` | `1` | Routes background workers to hybrid E-cores while pinning render threads to P-cores |
-| `LARP_KEEP_SRV_LAYOUT` | `0` (opt-in) | Preserves `LAYOUT_SHADER_RESOURCE` for RDNA DCC/HTILE compression with explicit copy brackets |
-| `LARP_GUARD_MESH_INDIRECT` | `0` (opt-in) | Clamps unfilled indirect mesh dispatch records to guard against high-end RDNA3 hangs |
-| `LARP_SWEEP_STALE_KEPT` | `1` | Live standing-slot VRAM sweep preventing unused mip accumulation |
-| `LARP_VSYNC` / `LARP_TEARING` | `0` / `1` | Swapchain VSync and variable-refresh tearing controls |
-| `LARP_DLSSG_SM86` / `LARP_OPTISCALER` | `0` (opt-in) | Enables pre-D3D12 `dlssg_for_sm86` or `OptiScaler` bridge loaders |
+| `LARP_ECORE_OFFLOAD` | `1` | Routes background workers to hybrid E-cores while keeping render on P-cores |
+| `LARP_KEEP_SRV_LAYOUT` | `0` (opt-in) | Preserves `LAYOUT_SHADER_RESOURCE` for RDNA DCC/HTILE compression |
+| `LARP_GUARD_MESH_INDIRECT` | `0` (opt-in) | Clamps unfilled indirect mesh dispatch records on high-end RDNA3 |
 
 ---
 
@@ -83,14 +84,14 @@
 
 ### Requirements
 - Windows 10 (22H2+) or Windows 11 (x64, `x86-64-v3` AVX2 CPU)
-- Rust stable toolchain (`x86_64-pc-windows-msvc`) + Visual Studio Build Tools
+- Rust stable toolchain (`x86_64-pc-windows-msvc`), Visual Studio Build Tools, and Windows SDK (`dxc.exe`)
 - DirectX 12 GPU with **Hardware DXR 1.1** (AMD RX 6000/7000/9000, NVIDIA RTX 2000–5000, Intel Arc A/B)
 
-### Unit Tests (`651 tests passing`)
+### Unit & Integration Tests (`678 passing, 0 failed`)
 ```powershell
 cargo test --workspace
 ```
-Verified test suite status: **`651 passed, 0 failed`** across 21 workspace test targets (including `pipeline::manifest`, `pipeline::make`, `barriers`, `ownedslab`, `texevents`, `indirect`, `dstorage`, `runtime`, `display`, `overlay::bench`, `larp-core`, and `larp-shader` DXIL lowering unit tests).
+Verified test suite status: **`678 passed, 0 failed, 37 ignored`** across 22 workspace test targets, plus DXC validation of all replacement shaders in `shaders/replace/`.
 
 ### Reproducible Release Build (`Fat-LTO`, `x86-64-v3`)
 ```powershell
@@ -100,13 +101,13 @@ $env:CARGO_PROFILE_RELEASE_STRIP = 'symbols'
 $env:RUSTFLAGS = '-C target-cpu=x86-64-v3 -C link-arg=/DEBUG:NONE -C link-arg=/BREPRO -C link-arg=/PDBALTPATH:none'
 cargo build --release --bin larp
 ```
-Place `target\release\larp.exe` at `bin\vicecore.exe` alongside the redistributable runtime DLLs (`D3D12Core.dll`, `SDL3.dll`, `ViceHook.dll`, AMD FidelityFX / NVIDIA DLSS / Intel XeSS SDKs) and launch via **`ViceCore.cmd`**.
+Place `target\release\larp.exe` at `bin\vicecore.exe` and `target\shader-replace\` at `bin\shader-replace\` alongside the redistributable runtime DLLs (`D3D12Core.dll`, `SDL3.dll`, `ViceHook.dll`, AMD FidelityFX / NVIDIA DLSS / Intel XeSS SDKs), then launch via **`ViceCore.cmd`**.
 
 ---
 
 ## In-Game Hotkeys
 - **`F10`** — Unified Settings Hub (`Display` · `Graphics` · `Mods` · `Tools`)
-- **`F12`** — Jump directly to the Live Mods Manager
+- **`F12`** — Live Mods Manager · **`F5`** — DLSS 5 Neural Rendering Panel
 - **`F3`** — Performance Overlay · **`F6`** — 30s In-Game Benchmark · **`F11`** — Native Mouse Toggle
 
 ---
@@ -115,4 +116,4 @@ Place `target\release\larp.exe` at `bin\vicecore.exe` alongside the redistributa
 
 Licensed under **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [`LICENSE`](LICENSE) and [`THIRD-PARTY.md`](THIRD-PARTY.md).
 
-Built on the upstream open-source `larpcity/larp` and `larp-amd` compatibility architecture, incorporating compatible upstream fixes credited to `VODKA`, `vodka-rdna`, `MiniXS`, and community contributors.
+Built on the upstream open-source `larpcity/larp` and `larp-amd` compatibility architecture, incorporating compatible GPL-3.0-or-later fixes credited to `VODKA`, `vodka-rdna`, `VictoryX-dev/Revive`, `iamsandakelum/ravana`, `MiniXS`, and community contributors.

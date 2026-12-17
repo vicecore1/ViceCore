@@ -1,4 +1,4 @@
-﻿# ViceCore v1.3.3 - PC Runtime Launcher (Full 16:9 Artwork · Cross-Vendor DLSS 5 [F5] · Crisp Overlay · Full Pre-Compile)
+﻿# ViceCore v1.4.0 - PC Runtime Launcher (Full 16:9 Artwork · Cross-Vendor DLSS 5 [F5] · Crisp Overlay · v1.4 Shader & RT Core)
 param(
     [switch]$NoGui,
     [switch]$SmokeTest,
@@ -36,7 +36,7 @@ $LogoPath    = Join-Path $Assets 'gtavi-logo.png'
 $CacheDir    = Join-Path $Root 'cache'
 $DataDir     = Join-Path $Root 'data'
 $LogsDir     = Join-Path $Root 'logs'
-$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.3.3' }
+$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.4.0' }
 
 $XessUrl          = 'https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip'
 $XessSha          = '88B8A373F30E33F3558A77A93E634F11B8132FC3047EA1A8EDEEAD32B8471990'
@@ -1045,7 +1045,7 @@ function Get-Launch($hw, $s) {
     if ($hw.Gen -eq 'RDNA2') { $e.LARP_HEAP_FIRST_LANE = '1'; $e.LARP_MESH_COUNTS = 'exact' }
     if ($s.Overlay -eq 'On') { $e.LARP_PERF_OVERLAY = '1' }
 
-    # Core v1.3.3 Engine Settings (all runtime-only — zero cache rebuild!)
+    # Core v1.4.0 Engine Settings (runtime-only toggles)
     # Full Pre-Compile (default): finishes ALL pipelines at the menu before entering gameplay (0 queued in game, rock-solid 1% lows).
     if ($s.PipelineHold -eq 'Fast') {
         $e.LARP_PIPELINE_HOLD = 'drawn'; $e.LARP_KEEP_DRAWN = '1'; $e.LARP_PIPELINE_WAIT_MS = '4'
@@ -1701,7 +1701,7 @@ try {
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock x:Name="TxtBrand" Text="VICECORE" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="23" FontWeight="Black" FontStyle="Italic" Foreground="#F4F6FA" LineHeight="24"/>
                   <Border HorizontalAlignment="Left" Background="{StaticResource ViceSunset}" CornerRadius="4" Padding="7,1.5" Margin="0,4,0,0">
-                    <TextBlock x:Name="TxtVersionPill" Text="v1.3.1" FontSize="10" FontWeight="Black" Foreground="#140B10"/>
+                    <TextBlock x:Name="TxtVersionPill" Text="v1.4.0" FontSize="10" FontWeight="Black" Foreground="#140B10"/>
                   </Border>
                 </StackPanel>
               </StackPanel>

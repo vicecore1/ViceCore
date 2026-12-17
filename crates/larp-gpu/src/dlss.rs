@@ -296,11 +296,45 @@ pub fn answers() -> bool {
     upscaler_of(taken()) != OWN
 }
 
+/// The most tiles of [`GRID`] pixels a side of the render size has (ported
+/// from `larpcity/larp#6127`, GPL-3.0-or-later). The title's tiled lighting
+/// lists a tile as `y << 8 | x`, with nothing of `x` masked: tile 256 of a
+/// row is listed as tile 0 of another, so past pixel 4096 no tile is lit.
+const MAX_TILES: i32 = 256;
+
 /// The render size on the path DLSS or FSR answers for an output of `width` x
-/// `height`: each side the scale taken of the output's, to the nearest
-/// line of the title's grid ([`GRID`]) that is not past the output's.
+/// `height`: the scale taken of it ([`scaled_size`]), held to [`MAX_TILES`]
+/// tiles per side so the title's tiled lighting reaches every pixel.
 pub fn render_size(width: i32, height: i32) -> (i32, i32) {
-    let scale = f64::from(f32::from_bits(taken() as u32));
+    let asked = f64::from(f32::from_bits(taken() as u32));
+    let scale = lit_scale(width, height, asked);
+    let (w, h) = scaled_size(width, height, scale);
+    if scale < asked {
+        static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if !SAID.swap(true, Relaxed) {
+            tracing::info!(
+                asked,
+                scale,
+                output = format_args!("{width}x{height}"),
+                render = format_args!("{w}x{h}"),
+                "upscaler: the render size is held to 4096 pixels a side, the most the title's tiled lighting reaches (said once)"
+            );
+        }
+    }
+    (w, h)
+}
+
+/// `scale`, or the largest one that keeps both sides of the render size
+/// within [`MAX_TILES`]: one scale for the two, so the picture keeps its
+/// shape.
+fn lit_scale(width: i32, height: i32, scale: f64) -> f64 {
+    let longest = f64::from(width.max(height).max(1));
+    scale.min(f64::from(MAX_TILES * GRID) / longest)
+}
+
+/// Each side `scale` of the output's, to the nearest line of the title's
+/// grid ([`GRID`]) that is not past the output's.
+fn scaled_size(width: i32, height: i32, scale: f64) -> (i32, i32) {
     let side = |output: i32| {
         let lines = (f64::from(output) * scale / f64::from(GRID) + 0.5).floor() as i32;
         lines.min(output / GRID).max(1) * GRID
@@ -334,8 +368,12 @@ const DLSS_MV_LOW_RES: i32 = 1 << 1;
 const DLSS_MV_JITTERED: i32 = 1 << 2;
 const DLSS_DEPTH_INVERTED: i32 = 1 << 3;
 const DLSS_AUTO_EXPOSURE: i32 = 1 << 6;
-/// `NVSDK_NGX_DLSS_Hint_Render_Preset_K`: the transformer model's default
-/// for DLAA, Quality and Balanced.
+/// `NVSDK_NGX_DLSS_Hint_Render_Preset_K`: the first transformer model, asked
+/// by default on RTX 20/30, whose tensor cores have no FP8 math: there K runs
+/// faster than M (ported from `larpcity/larp#6611`, GPL-3.0-or-later).
+const PRESET_K: u32 = 11;
+/// `NVSDK_NGX_DLSS_Hint_Render_Preset_M`: the second transformer model, asked
+/// by default from Ada on (FP8 tensor math starts there) and on any other GPU.
 const PRESET_M: u32 = 13;
 
 /// `NVSDK_NGX_SUCCEED`.
@@ -639,20 +677,69 @@ fn probe(allocate: GetParams, destroy: DestroyParams) -> Option<Layout> {
     None
 }
 
-/// The preset asked (`LARP_DLSS_PRESET`: a letter or the number), else M.
-fn preset() -> u32 {
-    match std::env::var("LARP_DLSS_PRESET") {
-        Ok(v) => {
-            let v = v.trim();
-            match v.parse::<u32>() {
-                Ok(n) => n,
-                Err(_) => match v.to_ascii_uppercase().as_bytes() {
-                    [c @ b'A'..=b'O'] => u32::from(c - b'A') + 1,
-                    _ => PRESET_M,
-                },
-            }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NvidiaArch {
+    AmpereTuring,
+    AdaOrNewer,
+    Other,
+}
+
+fn classify_nvidia_arch(ids: Option<(u32, u32)>) -> NvidiaArch {
+    match ids {
+        // NVIDIA VendorId 0x10DE: Turing (0x1E00..=0x21FF) & Ampere (0x2200..=0x25FF) lack FP8 tensor math.
+        Some((0x10DE, dev)) if (0x1E00..=0x25FF).contains(&dev) => NvidiaArch::AmpereTuring,
+        Some((0x10DE, dev)) if dev >= 0x2600 => NvidiaArch::AdaOrNewer,
+        _ => NvidiaArch::Other,
+    }
+}
+
+/// The preset NGX is asked when `LARP_DLSS_PRESET` names none: K before
+/// Ada (RTX 20/30), M from Ada on and on any other adapter (`larpcity/larp#6611`).
+fn default_preset(arch: NvidiaArch) -> u32 {
+    match arch {
+        NvidiaArch::AmpereTuring => PRESET_K,
+        NvidiaArch::AdaOrNewer | NvidiaArch::Other => PRESET_M,
+    }
+}
+
+/// The preset asked (`LARP_DLSS_PRESET`: a letter or the number), else
+/// `default`, and whether `LARP_DLSS_PRESET` named it.
+fn preset(default: u32) -> (u32, bool) {
+    let value = std::env::var("LARP_DLSS_PRESET").ok();
+    let named = value.as_deref().is_some_and(|v| !v.trim().is_empty());
+    match parse_preset(value.as_deref(), default) {
+        Ok(preset) => (preset, named),
+        Err(v) => {
+            tracing::warn!(
+                "LARP_DLSS_PRESET=\"{v}\" is no preset NGX has (A to O, or 0 to 15): preset {} is asked",
+                preset_name(default)
+            );
+            (default, false)
         }
-        Err(_) => PRESET_M,
+    }
+}
+
+/// `LARP_DLSS_PRESET`'s value as NGX's preset number: `A`..`O` are 1..15,
+/// and a number is taken as it is if NGX has it (0 to 15).
+fn parse_preset(value: Option<&str>, default: u32) -> Result<u32, &str> {
+    let v = value.unwrap_or("").trim();
+    if v.is_empty() {
+        return Ok(default);
+    }
+    match v.parse::<u32>() {
+        Ok(n @ 0..=15) => Ok(n),
+        Ok(_) => Err(v),
+        Err(_) => match v.as_bytes() {
+            [c] if c.is_ascii_alphabetic() => {
+                let upper = c.to_ascii_uppercase();
+                if (b'A'..=b'O').contains(&upper) {
+                    Ok(u32::from(upper - b'A') + 1)
+                } else {
+                    Err(v)
+                }
+            }
+            _ => Err(v),
+        },
     }
 }
 
@@ -756,7 +843,13 @@ pub fn prepare() -> Result<String, String> {
             model.as_deref().unwrap_or("none: LARP_DLSS_PATH unset")
         ));
     }
-    let preset = preset();
+    let arch = classify_nvidia_arch(host.adapter_ids());
+    let (preset, named) = preset(default_preset(arch));
+    let source = match (named, arch) {
+        (true, _) => "LARP_DLSS_PRESET",
+        (false, NvidiaArch::AmpereTuring) => "default for RTX 20/30",
+        (false, _) => "default",
+    };
     let negate_jitter = std::env::var("LARP_DLSS_JITTER").as_deref() == Ok("negate");
     let _ = NGX.set(Ngx {
         capability: get_capability,
@@ -772,7 +865,7 @@ pub fn prepare() -> Result<String, String> {
         negate_jitter,
     });
     Ok(format!(
-        "NGX core {core}, model folder {}, preset {}, parameter maps with {}{}",
+        "NGX core {core}, model folder {}, preset {} ({source}), parameter maps with {}{}",
         model.as_deref().unwrap_or("none (the program's own)"),
         preset_name(preset),
         layout.name,
@@ -1555,7 +1648,10 @@ fn sanitize_pre_exposure(pre_exposure: f32) -> f32 {
 
 #[cfg(test)]
 mod pre_exposure_tests {
-    use super::sanitize_pre_exposure;
+    use super::{
+        GRID, MAX_TILES, NvidiaArch, classify_nvidia_arch, default_preset, lit_scale, parse_preset,
+        sanitize_pre_exposure, scaled_size,
+    };
 
     #[test]
     fn sanitize_pre_exposure_guards_non_finite_and_non_positive() {
@@ -1568,5 +1664,32 @@ mod pre_exposure_tests {
         assert_eq!(sanitize_pre_exposure(f32::MIN_POSITIVE), f32::MIN_POSITIVE);
         assert_eq!(sanitize_pre_exposure(0.25), 0.25);
         assert_eq!(sanitize_pre_exposure(4.0), 4.0);
+    }
+
+    #[test]
+    fn render_size_stays_within_4096_tiled_lighting_limit() {
+        let rendered = |w, h, s| scaled_size(w, h, lit_scale(w, h, s));
+        assert_eq!(rendered(5120, 1440, 1.0), (4096, 1152));
+        assert_eq!(rendered(7680, 2160, 2.0 / 3.0), (4096, 1152));
+        assert_eq!(rendered(3840, 2160, 1.0), (3840, 2160));
+        for (width, height) in [(5120, 1440), (5120, 2880), (7680, 4320), (2160, 5120)] {
+            for scale in [1.0, 0.77, 0.58, 1.0 / 3.0] {
+                let (w, h) = rendered(width, height, scale);
+                assert!((w - 1) / GRID < MAX_TILES && (h - 1) / GRID < MAX_TILES);
+            }
+        }
+    }
+
+    #[test]
+    fn dlss_preset_defaults_to_k_on_rtx_20_30_and_validates_env() {
+        assert_eq!(default_preset(classify_nvidia_arch(Some((0x10DE, 0x2204)))), 11); // RTX 3090 -> K
+        assert_eq!(default_preset(classify_nvidia_arch(Some((0x10DE, 0x1E07)))), 11); // RTX 2080 Ti -> K
+        assert_eq!(default_preset(classify_nvidia_arch(Some((0x10DE, 0x2786)))), 13); // RTX 4070 -> M
+        assert_eq!(default_preset(NvidiaArch::Other), 13);
+        assert_eq!(parse_preset(Some(" k "), 13), Ok(11));
+        assert_eq!(parse_preset(Some("0"), 11), Ok(0));
+        assert_eq!(parse_preset(Some("15"), 11), Ok(15));
+        assert_eq!(parse_preset(Some("Z"), 11), Err("Z"));
+        assert_eq!(parse_preset(Some("16"), 11), Err("16"));
     }
 }
