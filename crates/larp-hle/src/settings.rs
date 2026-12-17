@@ -191,6 +191,43 @@ fn keep_game_taa() -> bool {
     })
 }
 
+fn reconcile_settings(opts: &[Opt], changed_key: Option<&str>) -> Option<String> {
+    let val = |key: &str| opts.iter().find(|o| o.def.key == key).and_then(Opt::written);
+    let upscaler = larp_core::coordinator::Upscaler::from_setting(val("upscaler").map(|v| v as u32));
+    let fg_generator =
+        larp_core::coordinator::FrameGenerator::from_setting(val("frame_generator").map(|v| v as u32));
+    let fg_generated = val("frame_generation").unwrap_or(0.0) as u32;
+    let fg_multiplier = if fg_generated == 0 {
+        1
+    } else {
+        (fg_generated + 1).clamp(2, 4)
+    };
+    let reflex = val("reflex").map_or(1, |v| (v as u8).min(2));
+    let antilag2 = val("antilag2") == Some(1.0);
+    let xefg_active = std::env::var("LARP_XESS_FG")
+        .ok()
+        .and_then(|v| v.trim().trim_end_matches(['x', 'X']).parse::<u32>().ok())
+        .is_some_and(|n| (2..=4).contains(&n));
+
+    let decision = larp_core::coordinator::sync_settings(
+        larp_core::coordinator::LiveSettings {
+            upscaler,
+            fg_generator,
+            fg_multiplier,
+            reflex,
+            antilag2,
+            keep_game_taa: keep_game_taa(),
+            xefg_active,
+        },
+        changed_key,
+    )?;
+
+    if decision.code == "VC-030" && larp_core::coordinator::is_enforce_mode() {
+        larp_gpu::dlssfg::ask(0);
+    }
+    Some(decision.short_line(larp_core::i18n::language() == "ar"))
+}
+
 fn effective_block_value(
     key: &str,
     explicit: Option<f64>,
@@ -514,6 +551,9 @@ pub fn load(path: PathBuf) {
         if o.def.target != Target::Language || o.written().is_some() {
             ours(o.def.target, o.written());
         }
+    }
+    if let Some(note) = reconcile_settings(&opts, None) {
+        tracing::info!(%note, "settings: coordinator adjusted startup options");
     }
     let set: Vec<String> = opts
         .iter()

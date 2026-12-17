@@ -274,6 +274,7 @@ pub fn run(
         .join()
         .map_err(|_| anyhow::anyhow!("title main thread panicked"))??;
     larp_hle::modules::arabic::flush_report("title_exited");
+    larp_core::coordinator::write_report_from_env();
     println!("title exited with {code}");
     Ok(())
 }

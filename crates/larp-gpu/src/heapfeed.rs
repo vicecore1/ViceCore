@@ -312,6 +312,9 @@ fn wc_sfence() {
 /// ReBAR GPU Upload Heap without taking the global `FEED` mutex, issuing one
 /// `SFENCE` per announcement instead of `FEED.lock() + QPC + SeqCst` per piece.
 fn rebar_lockfree_on() -> bool {
+    if !larp_core::coordinator::rebar_lockfree_allowed() {
+        return false;
+    }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let on = std::env::var("LARP_REBAR_LOCKFREE").map_or(true, |v| v.trim() != "0");

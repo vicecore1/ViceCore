@@ -51,7 +51,7 @@ const GRAPHICS_PAGE: usize = 1;
 const MODS_PAGE: usize = 2;
 const TOOLS_PAGE: usize = 3;
 const PAGE_COUNT: usize = 4;
-const TOOLS_COUNT: usize = 7;
+const TOOLS_COUNT: usize = 8;
 
 const VENDOR_AMD: u32 = 0x1002;
 const VENDOR_NVIDIA: u32 = 0x10DE;
@@ -111,6 +111,8 @@ pub(super) struct Menu {
     swallow: bool,
     /// Feedback line shown at the bottom of the panel after an action.
     note: Option<String>,
+    /// Next decision index shown when cycling the Tech Coordinator row in Tools.
+    coord_idx: usize,
 }
 
 /// Returns whether a setting key belongs on this host GPU vendor.
@@ -501,6 +503,11 @@ fn act_on_tools(s: &mut State, act: u32) {
                     format!("Mouse sensitivity increased to {next:.2}x (Left/Right adjusts)")
                 });
             }
+            7 => {
+                larp_core::coordinator::write_report_from_env();
+                s.menu.note = Some(larp_core::coordinator::cycle_decision_note(s.menu.coord_idx, is_ar));
+                s.menu.coord_idx = s.menu.coord_idx.wrapping_add(1);
+            }
             _ => {}
         }
     } else if act & BACK != 0 {
@@ -609,6 +616,9 @@ fn change(s: &mut State, o: usize, to: Pick) {
         was,
         opt.text(to)
     );
+    if let Some(note) = super::reconcile_settings(&s.opts, Some(def.key)) {
+        s.menu.note = Some(note);
+    }
     if def.target == Target::Upscaler
         && s.live
         && let Some(taa) = s.opts.iter_mut().find(|opt| opt.def.key == "taa")
@@ -954,6 +964,23 @@ fn show_tools(s: &State, mut rows: Vec<Row>, is_ar: bool) {
                 "Press Left / Right (or [ / ] in-game) to tune mouse camera sensitivity live.".into()
             },
         ),
+        (
+            if is_ar { "منسّق التقنيات الذكي".into() } else { "Tech Coordinator".into() },
+            larp_core::coordinator::summary_line(is_ar),
+            if larp_core::coordinator::summary_line(false).starts_with("OK")
+                || larp_core::coordinator::summary_line(false) == "READY"
+            {
+                Tone::Now
+            } else {
+                Tone::Fixed
+            },
+            if is_ar { "فحص" } else { "INSPECT" },
+            if is_ar {
+                "عرض حالة التوافق بين التقنيات وتحديث تقرير التوافق الفوري (اضغط Enter للتنقل بين الملاحظات).".into()
+            } else {
+                "Inspect live cross-subsystem compatibility decisions and flush tech-report.json (Enter cycles notes).".into()
+            },
+        ),
     ];
 
     for slot in 0..VISIBLE {
@@ -1003,7 +1030,7 @@ fn show(s: &State) {
     let page = s.menu.page;
     let is_ar = larp_core::i18n::language() == "ar";
     let mut rows = Vec::new();
-    let header_title = if is_ar { "مركز التحكم السريع" } else { "VICE CITY · HUB" };
+    let header_title = if is_ar { "مركز التحكم السريع" } else { "VICECORE · HUB" };
     let mut title = vec![span(1, header_title, Tone::Heading)];
     let page_names: [&str; PAGE_COUNT] = if is_ar {
         ["العرض", "الرسوميات", "المودات", "الأدوات"]

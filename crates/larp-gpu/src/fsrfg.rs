@@ -257,6 +257,9 @@ const SWAP_CHAIN_VERSION: u32 = 4 << 22;
 
 /// AMD's swap chain was asked for (`LARP_FSR_FG_PROXY=1`).
 pub(crate) fn proxy_asked() -> bool {
+    if !larp_core::coordinator::fsr_fg_proxy_allowed() {
+        return false;
+    }
     static ASKED: OnceLock<bool> = OnceLock::new();
     *ASKED.get_or_init(|| std::env::var("LARP_FSR_FG_PROXY").is_ok_and(|v| v.trim() == "1"))
 }

@@ -159,7 +159,7 @@ fn asked() -> u32 {
 
 /// XeSS frame generation is asked for in this run (the upscaler dispatch then gathers its inputs).
 pub(crate) fn on() -> bool {
-    asked() > 0
+    asked() > 0 && larp_core::coordinator::xefg_allowed()
 }
 
 /// Intel's swap chain presents in this run (made at the swap chain's creation). Read without [`RUNNING`]'s lock: the
@@ -235,6 +235,10 @@ fn api() -> Option<&'static Api> {
             static SAID: AtomicBool = AtomicBool::new(false);
             if !SAID.swap(true, Relaxed) {
                 tracing::warn!(why, "XeSS frame generation: not loaded; frames are presented as they are");
+                larp_core::coordinator::record_fault(
+                    larp_core::coordinator::FaultFlags::XESS_FG_FAILED,
+                    why.clone(),
+                );
             }
             None
         }

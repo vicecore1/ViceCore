@@ -837,24 +837,41 @@ pub(crate) fn available_commit_headroom() -> Option<u64> {
     ok.then_some(m.ullAvailPageFile)
 }
 
-/// Effective idle timeout (in milliseconds) for system-RAM caches (loose
-/// shadows), scaled down
-/// when free physical RAM is low. Never returns less than 2,000 ms.
-pub(crate) fn ram_idle_ms(avail_phys: Option<u64>) -> u64 {
+pub(crate) fn ram_idle_ms_with(avail_phys: Option<u64>, memory_saver: bool) -> u64 {
     const GIB: u64 = 1024 * 1024 * 1024;
-    const NORMAL_MS: u64 = 10_000;
-    const MODERATE_MS: u64 = 5_000;
+    let normal_ms: u64 = if memory_saver { 5_000 } else { 10_000 };
+    let moderate_ms: u64 = if memory_saver { 3_000 } else { 5_000 };
     const HIGH_MS: u64 = 2_000;
     let Some(avail) = avail_phys else {
-        return NORMAL_MS;
+        return normal_ms;
     };
     if avail < 2 * GIB {
         HIGH_MS
     } else if avail < 4 * GIB {
-        MODERATE_MS
+        moderate_ms
     } else {
-        NORMAL_MS
+        normal_ms
     }
+}
+
+/// Effective idle timeout (in milliseconds) for system-RAM caches (loose
+/// shadows), scaled down when free physical RAM is low or Memory Saver is active.
+/// Never returns less than 2,000 ms.
+pub(crate) fn ram_idle_ms(avail_phys: Option<u64>) -> u64 {
+    ram_idle_ms_with(avail_phys, larp_core::coordinator::memory_saver_active())
+}
+
+#[cfg(test)]
+#[test]
+fn ram_idle_ms_respects_memory_saver() {
+    const GIB: u64 = 1024 * 1024 * 1024;
+    assert_eq!(ram_idle_ms_with(Some(8 * GIB), false), 10_000);
+    assert_eq!(ram_idle_ms_with(Some(3 * GIB), false), 5_000);
+    assert_eq!(ram_idle_ms_with(Some(GIB), false), 2_000);
+    assert_eq!(ram_idle_ms_with(Some(8 * GIB), true), 5_000);
+    assert_eq!(ram_idle_ms_with(Some(3 * GIB), true), 3_000);
+    assert_eq!(ram_idle_ms_with(Some(GIB), true), 2_000);
+    assert_eq!(ram_idle_ms_with(None, true), 5_000);
 }
 
 /// How many references are held on a host object (its COM count): ours
@@ -2067,6 +2084,18 @@ pub(crate) fn fail(what: std::fmt::Arguments) -> ! {
         }
     }
     tracing::error!("{text}");
+    if let Some((code, advice_en, _advice_ar)) =
+        larp_core::coordinator::classify_gpu_fault(removed, &text, None)
+    {
+        tracing::error!(fault_code = code, "[{code}] {advice_en}");
+    }
+    if removed {
+        larp_core::coordinator::record_fault(
+            larp_core::coordinator::FaultFlags::DEVICE_LOST,
+            text.chars().take(240).collect::<String>(),
+        );
+    }
+    larp_core::coordinator::write_report_from_env();
     // The card driver's dump of the fault, if Aftermath is on: written by
     // a thread of the driver's, which the end of the process would cut off.
     #[cfg(feature = "aftermath")]
@@ -2334,6 +2363,46 @@ fn create() -> windows::core::Result<Host> {
                 "shader translation: a pixel program's discard exits are made one exit (LARP_DEFER_DISCARDS)"
             );
         }
+        {
+            let desc1 = adapter.as_ref().and_then(|a| a.GetDesc1().ok());
+            let (vendor_id, device_id, vram_bytes, adapter_name) = match desc1 {
+                Some(d) => {
+                    let end = d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len());
+                    (
+                        d.VendorId,
+                        d.DeviceId,
+                        d.DedicatedVideoMemory as u64,
+                        String::from_utf16_lossy(&d.Description[..end]),
+                    )
+                }
+                None => (0, 0, 0, String::new()),
+            };
+            let driver_version = adapter
+                .as_ref()
+                .and_then(|a| a.CheckInterfaceSupport(&IDXGIDevice::IID).ok())
+                .map(crate::amdgen::driver_version)
+                .unwrap_or_default();
+            let mut opts16 = D3D12_FEATURE_DATA_D3D12_OPTIONS16::default();
+            let rebar_supported = device
+                .CheckFeatureSupport(
+                    D3D12_FEATURE_D3D12_OPTIONS16,
+                    (&raw mut opts16).cast(),
+                    size_of_val(&opts16) as u32,
+                )
+                .is_ok()
+                && opts16.GPUUploadHeapSupported.as_bool();
+            larp_core::coordinator::update_adapter(larp_core::coordinator::AdapterUpdate {
+                vendor_id,
+                device_id,
+                adapter_name,
+                driver_version,
+                vram_bytes,
+                byte_offset_views,
+                amd_driver_old: is_amd && crate::amdgen::driver_too_old(generation, byte_offset_views),
+                rebar_supported,
+                avail_commit_bytes: available_commit_headroom(),
+            });
+        }
         tracing::info!("host device: D3D12 device made");
         Ok(Host {
             device,
@@ -2361,6 +2430,56 @@ fn create() -> windows::core::Result<Host> {
             adapter,
         })
     }
+}
+
+/// Lightweight read-only DXGI probe returning the first high-performance
+/// hardware adapter without creating a D3D12 device.
+pub fn probe_primary_adapter() -> larp_core::coordinator::AdapterProbe {
+    let mut out = larp_core::coordinator::AdapterProbe::default();
+    let pick = |adapter: &IDXGIAdapter1| -> Option<larp_core::coordinator::AdapterProbe> {
+        // SAFETY: plain DXGI descriptor query on a live adapter.
+        let d = unsafe { adapter.GetDesc1() }.ok()?;
+        if (d.Flags & (DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32)) != 0 {
+            return None;
+        }
+        let end = d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len());
+        // SAFETY: plain DXGI version query.
+        let driver_version = unsafe { adapter.CheckInterfaceSupport(&IDXGIDevice::IID) }
+            .ok()
+            .map(crate::amdgen::driver_version)
+            .unwrap_or_default();
+        Some(larp_core::coordinator::AdapterProbe {
+            vendor_id: d.VendorId,
+            device_id: d.DeviceId,
+            vram_bytes: d.DedicatedVideoMemory as u64,
+            name: String::from_utf16_lossy(&d.Description[..end]),
+            driver_version,
+        })
+    };
+    // SAFETY: DXGI factory creation with zero flags (no D3D12 device created).
+    if let Ok(factory) = unsafe { CreateDXGIFactory2::<IDXGIFactory6>(DXGI_CREATE_FACTORY_FLAGS(0)) } {
+        let mut idx = 0u32;
+        while let Ok(adapter) = unsafe {
+            factory.EnumAdapterByGpuPreference::<IDXGIAdapter1>(idx, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE)
+        } {
+            idx += 1;
+            if let Some(found) = pick(&adapter) {
+                return found;
+            }
+        }
+    }
+    // SAFETY: fallback to DXGI 1.1 enumeration when `IDXGIFactory6` is absent.
+    if let Ok(factory) = unsafe { CreateDXGIFactory2::<IDXGIFactory1>(DXGI_CREATE_FACTORY_FLAGS(0)) } {
+        let mut idx = 0u32;
+        while let Ok(adapter) = unsafe { factory.EnumAdapters1(idx) } {
+            idx += 1;
+            if let Some(found) = pick(&adapter) {
+                out = found;
+                break;
+            }
+        }
+    }
+    out
 }
 
 /// Selects the first high-performance hardware D3D12 adapter that supports

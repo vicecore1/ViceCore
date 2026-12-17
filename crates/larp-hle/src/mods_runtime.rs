@@ -71,6 +71,16 @@ pub fn set_addon_state(addon: &'static str, loaded: bool) {
     ADDONS.lock().unwrap_or_else(|e| e.into_inner()).insert(addon, loaded);
 }
 
+/// Returns whether a pre-D3D12 add-on (`mfg`, `dlssg_sm86`, `optiscaler`) is loaded.
+pub fn is_addon_loaded(addon: &str) -> bool {
+    ADDONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(addon)
+        .copied()
+        .unwrap_or(false)
+}
+
 /// Compact one-line summary of active add-ons (`dlssg_sm86`, `OptiScaler`, `MFG`).
 pub fn active_addons_summary(arabic: bool) -> String {
     let addons = ADDONS.lock().unwrap_or_else(|e| e.into_inner());
@@ -224,6 +234,15 @@ pub fn toggle_and_run_in(
     let enabled_path = mods_dir.join(&entry.file_name);
     let disabled_path = mods_dir.join("disabled").join(&entry.file_name);
 
+    // Block legacy or conflicting native DLLs when activating a plugin.
+    if entry.is_native_plugin()
+        && (!entry.enabled_on_disk || !entry.loaded_in_mem)
+        && let Some(reason) =
+            larp_core::coordinator::is_blocked_mod_dll(&entry.file_name, is_addon_loaded("optiscaler"))
+    {
+        return Err(format!("Blocked [VC-005]: {} ({reason})", entry.file_name));
+    }
+
     // Case 1: currently enabled on disk, native plugin not yet loaded -> run it live now!
     if entry.enabled_on_disk && entry.is_native_plugin() && !entry.loaded_in_mem {
         if load_native {
@@ -332,6 +351,15 @@ mod tests {
             ToggleOutcome::DisabledPendingRestart
         );
         assert!(disabled.join("trainer.asi").is_file());
+
+        // Legacy/conflicting DLL is rejected before loading or moving.
+        std::fs::write(disabled.join("dlss5nr_runtime.dll"), b"MZ").unwrap();
+        let bad = scan_mods_in(&base)
+            .into_iter()
+            .find(|m| m.file_name == "dlss5nr_runtime.dll")
+            .unwrap();
+        assert!(toggle_and_run_in(&base, &bad, false).unwrap_err().contains("VC-005"));
+        assert!(disabled.join("dlss5nr_runtime.dll").is_file());
 
         let _ = std::fs::remove_dir_all(&base);
     }

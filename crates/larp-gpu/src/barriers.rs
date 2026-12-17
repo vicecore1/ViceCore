@@ -227,6 +227,9 @@ fn written_layout(layout: u32) -> bool {
 /// RDNA while in-list layer copies bracket explicitly via [`bracket_in_list`]
 /// when the texture's layout is known from the command list's own entries.
 pub(crate) fn keep_srv_layout() -> bool {
+    if !larp_core::coordinator::keep_srv_layout_allowed() {
+        return false;
+    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         std::env::var("LARP_KEEP_SRV_LAYOUT")

@@ -7,6 +7,7 @@ mod advisor;
 mod agility;
 mod census;
 mod copyback;
+mod doctor;
 mod heap_events;
 mod hooks;
 mod inspect;
@@ -178,6 +179,15 @@ enum Command {
     /// Bundle the latest logs and settings into a `.zip` with the Windows
     /// username stripped out for safe bug reports.
     ZipLogs,
+    /// Run the read-only Tech Coordinator pre-flight compatibility check.
+    Doctor {
+        /// Output machine-readable JSON instead of human text.
+        #[arg(long)]
+        json: bool,
+        /// Console profile to evaluate (defaults to `LARP_CONSOLE_SHOWN` or Series X).
+        #[arg(long, value_enum)]
+        console: Option<Console>,
+    },
     /// Inspect or set NVIDIA's shader heap (driver setting `0x001ABC0F`) to
     /// 1024 or 2048 MiB to prevent `0x887A0005` Device Lost crashes.
     #[cfg(windows)]
@@ -262,6 +272,10 @@ fn main() -> Result<()> {
                 // `ADDRESS_32BIT` graphics pools on warm starts.
                 larp_hle::modules::xmem::reserve_low4g_cushion();
                 enable_per_monitor_dpi_awareness();
+                doctor::init_pre_boot(match console {
+                    Console::SeriesS => larp_core::coordinator::ConsoleModel::SeriesS,
+                    Console::SeriesX => larp_core::coordinator::ConsoleModel::SeriesX,
+                });
                 advisor::check();
                 mods::load_mfg();
                 mods::load_dlssg_sm86();
@@ -281,6 +295,13 @@ fn main() -> Result<()> {
         }
         Command::Config => show_config(),
         Command::ZipLogs => ziplogs::run(),
+        Command::Doctor { json, console } => {
+            let model = console.map(|c| match c {
+                Console::SeriesS => larp_core::coordinator::ConsoleModel::SeriesS,
+                Console::SeriesX => larp_core::coordinator::ConsoleModel::SeriesX,
+            });
+            doctor::run(json, model)
+        }
         #[cfg(windows)]
         Command::NvProfile { mb, remove, exes } => {
             let own = std::env::current_exe()

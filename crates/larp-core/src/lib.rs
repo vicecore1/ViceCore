@@ -7,6 +7,7 @@
 
 pub mod affinity;
 pub mod config;
+pub mod coordinator;
 pub mod i18n;
 pub mod logging;
 pub mod pad;

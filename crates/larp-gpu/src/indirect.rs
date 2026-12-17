@@ -753,6 +753,9 @@ fn record_clamp_at(
 /// default. RX 7900 XT / RDNA3 hangs (device removed, no page fault) can stop
 /// inside indirect mesh draws when an unfilled slot asks for four billion groups.
 pub(crate) fn mesh_guard_enabled() -> bool {
+    if !larp_core::coordinator::guard_mesh_indirect_allowed() {
+        return false;
+    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         let on = std::env::var("LARP_GUARD_MESH_INDIRECT")

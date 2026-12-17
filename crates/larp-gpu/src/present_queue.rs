@@ -236,6 +236,10 @@ pub(crate) fn fallback_forced() -> bool {
 pub(crate) fn make(device: &ID3D12Device, nvidia: bool) -> Option<&'static PresentQueue> {
     QUEUE
         .get_or_init(|| {
+            if !larp_core::coordinator::present_queue_allowed() {
+                tracing::info!("presents: on the graphics queue (disabled by Tech Coordinator)");
+                return None;
+            }
             let value = std::env::var("LARP_PRESENT_QUEUE").ok();
             if !wanted(value.as_deref(), nvidia) {
                 if value.as_deref().map(str::trim) == Some("0") {

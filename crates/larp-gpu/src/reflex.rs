@@ -158,6 +158,9 @@ fn reflex_with_xefg() -> bool {
 /// Effective Reflex mode: pause raw NVAPI Reflex while Intel XeSS FG runs its
 /// own XeLL pacer so the two sleepers do not fight over DXGI presents.
 fn effective_wanted() -> u8 {
+    if !larp_core::coordinator::reflex_allowed() {
+        return Mode::Off as u8;
+    }
     let wanted = WANTED.load(Relaxed);
     if crate::xefg::on() && !reflex_with_xefg() {
         if wanted != Mode::Off as u8 {
@@ -175,6 +178,9 @@ fn effective_wanted() -> u8 {
 
 /// For the settings menu: how the mode stands now.
 pub fn status() -> String {
+    if !larp_core::coordinator::reflex_allowed() {
+        return String::new();
+    }
     let wanted = WANTED.load(Relaxed);
     if crate::xefg::on() && !reflex_with_xefg() {
         return if wanted != Mode::Off as u8 {
@@ -221,6 +227,10 @@ fn give(wanted: u8) {
         Some(Err(why)) => {
             if on {
                 tracing::info!("Reflex: not available: {why}");
+                larp_core::coordinator::record_fault(
+                    larp_core::coordinator::FaultFlags::REFLEX_REFUSED,
+                    why.clone(),
+                );
             }
             false
         }
@@ -241,6 +251,10 @@ fn give(wanted: u8) {
             let status = unsafe { (api.set_sleep_mode)(api.device as *mut c_void, &mut mode) };
             if status != 0 {
                 tracing::warn!(status, "Reflex: NvAPI_D3D_SetSleepMode refused the low latency mode (status -3: the driver has none)");
+                larp_core::coordinator::record_fault(
+                    larp_core::coordinator::FaultFlags::REFLEX_REFUSED,
+                    format!("NvAPI_D3D_SetSleepMode returned {status}"),
+                );
                 false
             } else if on {
                 tracing::info!(

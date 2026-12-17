@@ -1,4 +1,4 @@
-﻿# ViceCore v1.4.2 - PC Runtime Launcher (Full 16:9 Artwork · FSR 4/3.1 · DLSS · XeSS 2 · Clean v1.3.3 / VODKA Core)
+﻿# ViceCore v1.5.0 - PC Runtime Launcher (Full 16:9 Artwork · FSR 4/3.1 · DLSS · XeSS 2 · Tech Coordinator)
 param(
     [switch]$NoGui,
     [switch]$SmokeTest,
@@ -36,7 +36,7 @@ $LogoPath    = Join-Path $Assets 'gtavi-logo.png'
 $CacheDir    = Join-Path $Root 'cache'
 $DataDir     = Join-Path $Root 'data'
 $LogsDir     = Join-Path $Root 'logs'
-$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.4.2' }
+$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.5.0' }
 
 $XessUrl          = 'https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip'
 $XessSha          = '88B8A373F30E33F3558A77A93E634F11B8132FC3047EA1A8EDEEAD32B8471990'
@@ -820,6 +820,7 @@ function Get-Launch($hw, $s) {
     $gameLocMatch = [regex]::Match($s.GameLocale, '\(([A-Za-z]{2}-[A-Za-z]{2})\)')
     $gameLocaleCode = if ($gameLocMatch.Success) { $gameLocMatch.Groups[1].Value } else { 'en-US' }
     $e.LARP_GAME_LOCALE = $gameLocaleCode
+    $e.LARP_TECH_REPORT = Join-Path $LogsDir 'tech-report.json'
 
     $arabicActive = $false
     if ($s.ArabicMod -eq 'On' -and (Test-Path -LiteralPath $ArabicPack)) {
@@ -968,7 +969,7 @@ function Get-Launch($hw, $s) {
     if ($hw.Gen -eq 'RDNA2') { $e.LARP_HEAP_FIRST_LANE = '1'; $e.LARP_MESH_COUNTS = 'exact' }
     if ($s.Overlay -eq 'On') { $e.LARP_PERF_OVERLAY = '1' }
 
-    # Core v1.4.2 Engine Settings (safe automatic optimizations; runtime-only, zero cache break)
+    # Core v1.5.0 Engine Settings (safe automatic optimizations; runtime-only, zero cache break)
     if ($s.PipelineHold -eq 'Fast') {
         $e.LARP_PIPELINE_HOLD = 'drawn'; $e.LARP_KEEP_DRAWN = '1'; $e.LARP_PIPELINE_WAIT_MS = '4'
         $e.LARP_PIPELINE_BACKGROUND_THREADS = '4'
@@ -2295,6 +2296,7 @@ try {
                         <Border Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,0,8,8"><TextBlock x:Name="TxtRtDlss" FontSize="11.8" FontWeight="SemiBold" Foreground="#D6DCE8"/></Border>
                         <Border Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,0,8,8"><TextBlock x:Name="TxtRtXess" FontSize="11.8" FontWeight="SemiBold" Foreground="#D6DCE8"/></Border>
                         <Border Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,0,8,8"><TextBlock x:Name="TxtRtArabic" FontSize="11.8" FontWeight="SemiBold" Foreground="#F39C52"/></Border>
+                        <Border Background="#13151D" BorderBrush="#242836" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,0,8,8"><TextBlock x:Name="TxtRtCoord" FontSize="11.8" FontWeight="SemiBold" Foreground="#34D399"/></Border>
                       </WrapPanel>
                     </StackPanel>
                   </Border>
@@ -2312,6 +2314,7 @@ try {
                         <Button x:Name="BtnOpenSaves"        Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
                         <Button x:Name="BtnLatestLog"        Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
                         <Button x:Name="BtnLatestBench"      Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
+                        <Button x:Name="BtnTechDoctor"       Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
                         <Button x:Name="BtnEditBindings"     Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
                         <Button x:Name="BtnAddDlss"          Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
                         <Button x:Name="BtnCleanLogs"        Content="" Style="{StaticResource VodkaBtn}"  Margin="0,0,8,8"/>
@@ -2838,6 +2841,7 @@ try {
             (Ctrl 'BtnOpenSaves').Content     = 'مجلد الحفظ'
             (Ctrl 'BtnLatestLog').Content     = 'آخر سجل تشغيل'
             (Ctrl 'BtnLatestBench').Content   = 'تقرير الأداء'
+            (Ctrl 'BtnTechDoctor').Content    = 'فحص التوافق الذكي'
             (Ctrl 'BtnEditBindings').Content  = 'أزرار التحكم'
             (Ctrl 'BtnAddDlss').Content       = 'إضافة مكتبة إنفيديا'
             (Ctrl 'BtnCleanLogs').Content     = 'تنظيف السجلات'
@@ -2939,6 +2943,7 @@ try {
             (Ctrl 'BtnOpenSaves').Content     = 'Saves Folder'
             (Ctrl 'BtnLatestLog').Content     = 'Latest Log'
             (Ctrl 'BtnLatestBench').Content   = 'Latest Benchmark'
+            (Ctrl 'BtnTechDoctor').Content    = 'Tech Check'
             (Ctrl 'BtnEditBindings').Content  = 'Key Bindings'
             (Ctrl 'BtnAddDlss').Content       = 'Add NVIDIA DLSS'
             (Ctrl 'BtnCleanLogs').Content     = 'Clean Logs'
@@ -3052,6 +3057,7 @@ try {
             (Ctrl 'TxtRtDlss').Text   = if ($hw.DlssSrReady) { '● مكتبة إنفيديا جاهزة' } else { '○ مكتبة إنفيديا اختيارية' }
             (Ctrl 'TxtRtXess').Text   = if ($hw.XessSrReady) { '● مكتبة إنتل جاهزة' } else { '○ مكتبة إنتل اختيارية' }
             (Ctrl 'TxtRtArabic').Text = if ($hw.ArabicReady) { '● التعريب المدمج جاهز' } else { '○ التعريب غير مثبت' }
+            (Ctrl 'TxtRtCoord').Text  = '● منسّق التقنيات جاهز'
         } else {
             (Ctrl 'TxtSysMyPc').FlowDirection = [System.Windows.FlowDirection]::LeftToRight
             (Ctrl 'TxtSysMyPc').Text  = "$($hw.Gpu) ($($hw.VramGB) GB VRAM, $($hw.Gen))  ·  $($hw.Cpu) ($($hw.Threads)T)  ·  $($hw.RamGB) GB RAM  ·  $($hw.Os)"
@@ -3060,6 +3066,7 @@ try {
             (Ctrl 'TxtRtDlss').Text   = if ($hw.DlssSrReady) { if ($hw.DlssFgReady) { '● NVIDIA DLSS SR + FG Ready' } else { '● NVIDIA DLSS SR Ready' } } else { '○ NVIDIA DLSS Optional' }
             (Ctrl 'TxtRtXess').Text   = if ($hw.XessSrReady) { if ($hw.XessFgReady) { '● Intel XeSS 2 + FG Ready' } else { '● Intel XeSS 2 Ready' } } else { '○ Intel XeSS Optional' }
             (Ctrl 'TxtRtArabic').Text = if ($hw.ArabicReady) { '● Built-in Arabic Pack Ready' } else { '○ Arabic Pack Missing' }
+            (Ctrl 'TxtRtCoord').Text  = '● Tech Coordinator Ready'
         }
     }
 
@@ -3524,6 +3531,48 @@ try {
             $latest = Get-ChildItem -LiteralPath $LogsDir -Filter 'benchmark-*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
             if ($latest) { Start-Process notepad.exe $latest.FullName } else { Show-Msg $(if ($isAr) { 'لا توجد تقارير أداء بعد. اضغط الزر السادس العلوي أثناء اللعب لبدء الاختبار.' } else { 'No benchmarks yet. Press F6 in-game to run a 30s benchmark.' }) 'OK' 'Information' $isAr | Out-Null }
         } catch { Write-UiErrorLog 'BtnLatestBench' $_.Exception }
+    })
+    (Ctrl 'BtnTechDoctor').Add_Click({
+        $isAr = ($s.UiLanguage -eq 'العربية')
+        try {
+            if (-not (Test-Path -LiteralPath $Exe)) {
+                Show-Msg $(if ($isAr) { 'ملف المحرك التنفيذي غير موجود.' } else { 'Runtime executable not found.' }) 'OK' 'Warning' $isAr | Out-Null
+                return
+            }
+            $launch = Get-Launch $hw $s
+            $conArg = if ($s.Console -eq 'Series X') { 'series-x' } else { 'series-s' }
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $Exe
+            $psi.Arguments = if ($isAr) { "--lang ar doctor --console $conArg" } else { "doctor --console $conArg" }
+            $psi.WorkingDirectory = $Root
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+            foreach ($k in $launch.Env.Keys) { $psi.EnvironmentVariables[$k] = [string]$launch.Env[$k] }
+            if ($launch.Game) {
+                $gMap = @{ upscaler='LARP_UPSCALER'; frame_generation='LARP_FRAME_GENERATION'; frame_generator='LARP_FRAME_GENERATOR'; reflex='LARP_REFLEX'; antilag2='LARP_ANTILAG2' }
+                foreach ($gk in $gMap.Keys) {
+                    $ev = $gMap[$gk]
+                    if ((-not $launch.Env.Contains($ev)) -and $launch.Game.Contains($gk)) {
+                        $psi.EnvironmentVariables[$ev] = [string]$launch.Game[$gk]
+                    }
+                }
+            }
+            $proc = [System.Diagnostics.Process]::Start($psi)
+            $tOut = $proc.StandardOutput.ReadToEndAsync()
+            $tErr = $proc.StandardError.ReadToEndAsync()
+            if (-not $proc.WaitForExit(5000)) {
+                try { $proc.Kill() } catch {}
+                Show-Msg $(if ($isAr) { 'انتهت مهلة فحص التوافق.' } else { 'Tech Coordinator check timed out.' }) 'OK' 'Warning' $isAr | Out-Null
+                return
+            }
+            $outTxt = ($tOut.Result).Trim()
+            if (-not $outTxt) { $outTxt = ($tErr.Result).Trim() }
+            (Ctrl 'TxtSysStatus').Text = if ($isAr) { 'اكتمل فحص التوافق الذكي.' } else { 'Tech Coordinator check completed.' }
+            Show-Msg (Protect-UserPath $outTxt) 'OK' 'Information' $isAr | Out-Null
+        } catch { Write-UiErrorLog 'BtnTechDoctor' $_.Exception }
     })
     (Ctrl 'BtnEditBindings').Add_Click({
         $isAr = ($s.UiLanguage -eq 'العربية')

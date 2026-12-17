@@ -237,6 +237,10 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     let title = unsafe { desc.cast::<CreateUpscale>().read_unaligned() };
     let refused = |why: &str, result: u32| {
         REFUSED.fetch_add(1, Relaxed);
+        larp_core::coordinator::record_fault(
+            larp_core::coordinator::FaultFlags::FSR_FAILED,
+            format!("{why} (result {result})"),
+        );
         tracing::error!(
             result,
             "FSR: the title's upscaler context was not made: {why}; its dispatches record nothing and the output keeps \
@@ -329,6 +333,10 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
                 tried = picked.as_ref().map_or("runtime default", |(_, n)| n.as_str()),
                 fallback = %fb_name,
                 "FSR: preferred upscaler provider refused; automatically falling back to FSR 3.x"
+            );
+            larp_core::coordinator::record_fault(
+                larp_core::coordinator::FaultFlags::FSR4_REFUSED,
+                format!("FSR provider refused (result {result}); falling back to {fb_name}"),
             );
             if let Ok(pair) = try_create(Some(*fb_id)) {
                 (result, context) = pair;

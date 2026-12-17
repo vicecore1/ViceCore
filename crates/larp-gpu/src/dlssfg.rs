@@ -930,6 +930,9 @@ struct Pictures {
 
 /// Whether async compute queue (AMD ACEs) FSR FG is allowed (`LARP_FSR_FG_ASYNC=0` turns it off).
 fn async_fsr_enabled() -> bool {
+    if !larp_core::coordinator::fsr_fg_async_allowed() {
+        return false;
+    }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let on = !matches!(
@@ -1927,6 +1930,11 @@ fn give_up(generator: Generator, why: std::fmt::Arguments) {
             "the title's frames are presented as they are"
         };
         tracing::error!("{} frame generation is off for the rest of the run: {why}; {after}", generator.name());
+        let bit = match generator {
+            Generator::Dlss => larp_core::coordinator::FaultFlags::DLSS_FG_FAILED,
+            Generator::Fsr => larp_core::coordinator::FaultFlags::FSR_FG_FAILED,
+        };
+        larp_core::coordinator::record_fault(bit, why.to_string());
     }
 }
 

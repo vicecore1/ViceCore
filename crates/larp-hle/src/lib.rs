@@ -59,7 +59,7 @@ pub use larp_gpu::reflex;
 pub use larp_gpu::{fence::wait_on_address, opt_fence_wait};
 pub use larp_gpu::antilag;
 pub use modules::xmem::alias_pool_pages;
-pub use larp_gpu::{on_every_report, set_cursor_wanted, set_on_close, title_wc_heap};
+pub use larp_gpu::{on_every_report, probe_primary_adapter, set_cursor_wanted, set_on_close, title_wc_heap};
 pub use larp_gpu::wcdemand;
 pub use larp_gpu::descriptor::view_slot_freed;
 pub use larp_gpu::descriptor::view_slot_freeing;

@@ -2,7 +2,7 @@
 //!
 //! Off-critical-path background workers (`apu`, `dsp`, `dstorage`, texture detile)
 //! can pin themselves strictly to Efficiency cores (`EfficiencyClass < max`) so they
-//! never steal P-core execution slots or L1/L2 cache lines from GTA 6's render and
+//! never steal P-core execution slots or L1/L2 cache lines from the title's render and
 //! recording threads. On uniform CPUs (single efficiency class, e.g. Ryzen), `e_core_mask()`
 //! returns `0` and pinning is a no-op.
 
@@ -202,7 +202,7 @@ mod tests {
 
     #[test]
     fn hybrid_alder_lake_6p_4e_returns_exact_ecore_mask() {
-        // Intel i5-13400F: 6 P-cores (SMT, CPUs 0..11, class=1) + 4 E-cores (CPUs 12..15, class=0).
+        // Hybrid 6P+4E CPU: 6 P-cores (SMT, CPUs 0..11, class=1) + 4 E-cores (CPUs 12..15, class=0).
         let cores = [
             (1, 0b0000_0000_0000_0011),
             (1, 0b0000_0000_0000_1100),

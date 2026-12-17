@@ -186,7 +186,10 @@ pub(crate) fn fg_enabled_with(xefg_presents: bool, dlssfg_generated_each: u32) -
 }
 
 fn fg_enabled() -> bool {
-    fg_enabled_with(crate::xefg::presents(), crate::dlssfg::generated_each())
+    fg_enabled_with(
+        crate::xefg::presents() || crate::fsrfg::proxy(),
+        crate::dlssfg::generated_each(),
+    )
 }
 
 /// The SDK's `APIData_v2`: 176 bytes, the frame generation signals.
@@ -218,7 +221,7 @@ fn fg_signals() -> u32 {
 }
 
 fn signal_fg(flags: u32) {
-    if !wanted() || fg_enabled() || flags & fg_signals() == 0 {
+    if !wanted() || fg_enabled() || !larp_core::coordinator::antilag_allowed() || flags & fg_signals() == 0 {
         return;
     }
     let _one = GIVING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -255,7 +258,13 @@ fn api(make: bool) -> Option<&'static Api> {
                 .and_then(|device| create(&device));
             match &made {
                 Ok(_) => tracing::info!("Anti-Lag 2 active"),
-                Err(why) => tracing::info!("Anti-Lag 2 requested but unavailable: {why}"),
+                Err(why) => {
+                    tracing::info!("Anti-Lag 2 requested but unavailable: {why}");
+                    larp_core::coordinator::record_fault(
+                        larp_core::coordinator::FaultFlags::ANTILAG_REFUSED,
+                        why.clone(),
+                    );
+                }
             }
             made
         })
@@ -309,7 +318,7 @@ pub fn tick_start() {
     if !wanted && GIVEN.load(Relaxed) != MODE_ON {
         return;
     }
-    let run = should_run(wanted, fg_enabled());
+    let run = should_run(wanted, fg_enabled()) && larp_core::coordinator::antilag_allowed();
     let mode = if run { MODE_ON } else { MODE_OFF };
     // The SDK's `maxFPS` is an optional limiter, not a refresh multiplier:
     // it is the title's maximum target rate. 0 disables it.

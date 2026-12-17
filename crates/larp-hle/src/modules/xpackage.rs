@@ -79,11 +79,15 @@ extern "system" fn current_identifier(_: This, size: usize, buffer: *mut u8) -> 
 /// supported title locales: `en-US`, `fr-FR`, `de-DE`, `es-ES`, `it-IT`, `pt-BR`, `ru-RU`,
 /// `pl-PL`, `ja-JP`, `ko-KR`, `zh-CN`, `zh-TW`), falling back to `en-US`.
 extern "system" fn user_locale(_: This, size: usize, buffer: *mut u8) -> HRESULT {
-    let locale = std::env::var("LARP_GAME_LOCALE")
-        .ok()
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty() && s.len() < 32)
-        .unwrap_or_else(|| "en-US".to_owned());
+    let locale = if larp_core::coordinator::arabic_forces_en_us() {
+        "en-US".to_owned()
+    } else {
+        std::env::var("LARP_GAME_LOCALE")
+            .ok()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty() && s.len() < 32)
+            .unwrap_or_else(|| "en-US".to_owned())
+    };
     tracing::debug!(%locale, "package: XPackageGetUserLocale");
     put_string(&locale, size, buffer, std::ptr::null_mut())
 }

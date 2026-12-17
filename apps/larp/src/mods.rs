@@ -64,6 +64,10 @@ fn find_addon_dll(flag_env: &str, path_env: &str, rel_candidates: &[(&str, &str)
 
 /// Loads MFG Unlocker before D3D12 / Streamline initialization when requested.
 pub fn load_mfg() {
+    if !larp_core::coordinator::mfg_allowed() {
+        tracing::info!("MFG Unlocker skipped by Tech Coordinator");
+        return;
+    }
     let Some(dll) = find_addon_dll("LARP_MFG_UNLOCKER", "LARP_MFG_UNLOCKER_DLL", &[("mfg", "winmm.dll")]) else {
         if env_enabled("LARP_MFG_UNLOCKER") {
             tracing::warn!(
@@ -89,6 +93,10 @@ pub fn load_mfg() {
 /// Loads `sdli1995/dlssg_for_sm86` (`version.dll` / `.asi`) before D3D12 / Streamline init
 /// when opted in (`LARP_DLSSG_SM86=1` or `LARP_DLSSG_SM86_DLL=<path>`).
 pub fn load_dlssg_sm86() {
+    if !larp_core::coordinator::sm86_allowed() {
+        tracing::info!("dlssg_for_sm86 skipped by Tech Coordinator");
+        return;
+    }
     const FILES: &[(&str, &str)] = &[
         ("dlssg_sm86", "version.dll"),
         ("dlssg_sm86", "dlssg_for_sm86.asi"),
@@ -119,6 +127,10 @@ pub fn load_dlssg_sm86() {
 /// Loads `optiscaler/OptiScaler` before D3D12 initialization when explicitly opted in
 /// (`LARP_OPTISCALER=1` or `LARP_OPTISCALER_DLL=<path>`).
 pub fn load_optiscaler() {
+    if !larp_core::coordinator::optiscaler_allowed() {
+        tracing::info!("OptiScaler skipped by Tech Coordinator");
+        return;
+    }
     const FILES: &[(&str, &str)] = &[
         ("optiscaler", "OptiScaler.dll"),
         ("optiscaler", "dxgi.dll"),
@@ -179,13 +191,18 @@ pub(crate) fn discover_mod_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
     dlls
 }
 
-/// Loads `.dll` and `.asi` mods from `LARP_MODS_DIR` (if set), `<larp-root>\mods`, `<exe-dir>\mods`,
-/// and `%LOCALAPPDATA%\larp\mods`. Subfolders like `mods\disabled\` are skipped.
-pub fn load_mods() {
-    if env_enabled("LARP_NO_MODS") {
-        tracing::info!("mods disabled via LARP_NO_MODS=1");
-        return;
-    }
+pub(crate) fn has_vicehook_in_dir(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            e.path().is_file()
+                && e.file_name()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case("vicehook.dll")
+        })
+    })
+}
+
+pub(crate) fn candidate_mod_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(custom) = std::env::var_os("LARP_MODS_DIR")
         .filter(|v| !v.is_empty())
@@ -193,29 +210,56 @@ pub fn load_mods() {
     {
         dirs.push(custom);
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(bin_dir) = exe.parent() {
-            if let Some(root) = bin_dir.parent() {
-                dirs.push(root.join("mods"));
-            }
-            dirs.push(bin_dir.join("mods"));
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(bin_dir) = exe.parent()
+    {
+        if let Some(root) = bin_dir.parent() {
+            dirs.push(root.join("mods"));
         }
+        dirs.push(bin_dir.join("mods"));
     }
     if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
         dirs.push(local.join("larp").join("mods"));
     }
+    dirs
+}
+
+/// Loads `.dll` and `.asi` mods from `LARP_MODS_DIR` (if set), `<larp-root>\mods`, `<exe-dir>\mods`,
+/// and `%LOCALAPPDATA%\larp\mods`. Subfolders like `mods\disabled\` are skipped.
+pub fn load_mods() {
+    if env_enabled("LARP_NO_MODS") {
+        tracing::info!("mods disabled via LARP_NO_MODS=1");
+        return;
+    }
+    let dirs = candidate_mod_dirs();
 
     let dlls = discover_mod_files(&dirs);
     if dlls.is_empty() {
         return;
     }
 
+    let optiscaler_loaded = larp_hle::mods_runtime::is_addon_loaded("optiscaler");
     let mut loaded = 0usize;
     for dll in dlls {
         let file_name = dll
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        if let Some(reason) =
+            larp_core::coordinator::is_blocked_mod_dll(&file_name, optiscaler_loaded)
+        {
+            tracing::warn!(file = %file_name, reason, "mod blocked by Tech Coordinator [VC-005]");
+            eprintln!("Mod {file_name} skipped [VC-005]: {reason}.");
+            continue;
+        }
+        let dir_has_vicehook = dll.parent().is_some_and(|p| has_vicehook_in_dir(p));
+        if larp_core::coordinator::should_skip_asi_beside_vicehook(&file_name, dir_has_vicehook) {
+            tracing::info!(
+                file = %file_name,
+                "skipping .asi beside vicehook.dll (delegated to ViceHook [VC-006])"
+            );
+            continue;
+        }
         let name = dll
             .file_stem()
             .map(|n| n.to_string_lossy().into_owned())
@@ -265,6 +309,25 @@ mod tests {
             .collect();
         assert_eq!(names, vec!["alpha.asi", "beta.dll", "gamma.dll"]);
         assert_eq!(found[0], dir1.join("alpha.asi"));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn vicehook_detection_and_asi_skip_rules() {
+        let base = std::env::temp_dir().join(format!("larp_vh_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        assert!(!super::has_vicehook_in_dir(&base));
+        fs::write(base.join("ViceHook.dll"), b"vh").unwrap();
+        assert!(super::has_vicehook_in_dir(&base));
+        assert!(larp_core::coordinator::should_skip_asi_beside_vicehook(
+            "trainer.asi",
+            super::has_vicehook_in_dir(&base)
+        ));
+        assert!(!larp_core::coordinator::should_skip_asi_beside_vicehook(
+            "Kerosene.dll",
+            super::has_vicehook_in_dir(&base)
+        ));
         let _ = fs::remove_dir_all(&base);
     }
 }

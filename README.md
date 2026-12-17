@@ -1,4 +1,4 @@
-# ViceCore — Windows x64 Xbox Series (Scarlett) GDK & D3D12 Runtime (`v1.4.2`)
+# ViceCore — Windows x64 Xbox Series (Scarlett) GDK & D3D12 Runtime (`v1.5.0`)
 
 **ViceCore** is an open-source (`GPL-3.0-or-later`) Windows x64 **Xbox Series X|S (Scarlett / Gen9)** GDK compatibility layer, **RDNA2 shader recompiler**, and bilingual desktop launcher written in Rust. Built on the verified `VODKA v0.7.6` + `vodka-rdna` + `larp-amd` runtime architecture, it translates console **PE32+** executables, **`d3d12_xs`** graphics command lists, **`xgameruntime` / `KernelX` / `XMem`** calls, **`DirectStorage` / `BCPack`** streams, and **`XMA2` / Opus** audio natively onto **Windows 10/11 DirectX 12** with Hardware DXR 1.1.
 
@@ -8,35 +8,38 @@
 
 ## Quick Start (Packaged Release)
 
-1. Download **`ViceCore-v1.4.2.zip`** and **`ViceCore-v1.4.2-SHA256SUMS.txt`** from [GitHub Releases](https://github.com/vicecore1/ViceCore/releases/latest).
+1. Download **`ViceCore-v1.5.0.zip`** and **`ViceCore-v1.5.0-SHA256SUMS.txt`** from [GitHub Releases](https://github.com/vicecore1/ViceCore/releases/latest).
 2. Extract the archive to an SSD (keep the full folder structure intact).
 3. Double-click **`ViceCore.cmd`** at the root of the extracted folder.
 4. Click **Select Folder...** and choose your title folder containing `MicrosoftGame.Config`.
 5. Pick a preset (**`Smooth & Sharp`** recommended, **`Performance`**, **`High Quality`**, or **`Custom`**) — check the live **Approx. VRAM fit** bar — and click **PLAY GAME**.
 
-> **Upgrading from `v1.3.3`:** `larp-shader`, `shader_cache.rs`, and all `174` `bin\shader-replace\` binaries match the `v1.3.3` baseline byte-for-byte — existing `v1.3.3` shader caches are reused immediately with **zero rebuild**.
+> **Upgrading from `v1.3.3` or `v1.4.2`:** `larp-shader`, `shader_cache.rs`, and all `174` `bin\shader-replace\` binaries match `v1.3.3` byte-for-byte — existing shader caches are reused immediately with **zero rebuild**.
 
 ---
 
-## What's New in `v1.4.2`
+## What's New in `v1.5.0`
 
-### 1. Clean Visual Baseline Restored (`v1.3.3` / `VODKA v0.7.6` + `vodka-rdna`)
-- **Reverted experimental `v1.4.0` shader rewrite:** Restored `crates/larp-shader/`, `shader_cache.rs`, and all replaced shader sources/DXILs to the verified `v1.3.3` baseline (removing `LARP_SKIPPED_SCALARS`, CFG edge-join changes, and 7 experimental RT shader edits that caused visual corruption and forced full shader rebuilds).
-- **Reverted un-adopted `v1.4-rc.1` GPU changes:** Removed `aniso_point_mip` and `buffer_slot_held` (neither is enabled in `VODKA v0.7.7`).
-- **Removed experimental neural rendering:** Completely removed neural rendering from the runtime, `F3` overlay, `F10` menu, `F5` hotkey, launcher UI, and mods catalog (`74` entries). Legacy `neural_rendering*` keys in `settings.ini` are automatically stripped on launch, and unconditional ZLUDA/HIP `PATH` injection has been removed.
+### 1. Unified Tech Coordinator (`crates/larp-core/src/coordinator.rs`)
+A deterministic, 6-layer cross-subsystem compatibility solver backed by a single lock-free `AtomicU32` hot-path mask (zero mutex overhead on the render path, zero `set_var` after worker threads spawn, controllable via `LARP_TECH_GUARD=1|audit|0`):
+- **L0 — Pre-D3D12 Bridges & Mods:** Enforces `LARP_NO_MODS=1` across all bridges, blocks NVIDIA-only bridges on AMD/Intel, enforces strict mutual exclusion (`OptiScaler > dlssg_for_sm86 > MFG`), skips `MFG` when XeSS FG is selected, blocks legacy/conflicting DLLs (`VC-005`), and delegates sibling `.asi` plugins when `vicehook.dll` is present (`VC-006`).
+- **L1 — Locale & Input:** Locks `XPackageGetUserLocale` to `en-US` whenever the Arabic pack is active (`VC-010`) and disables keyboard/mouse hooks when `LARP_CONTROLS=pad` (`VC-011`).
+- **L2 — Upscaler & TAA:** Vendor/SDK-aware fallback and automatic FSR 4 → 3.1 downgrade on non-AMD, RDNA 1, `< 10 GiB` VRAM, or provider refusal (`VC-020`–`VC-024`).
+- **L3 — Frame Generation & Swap-Chain Ownership:** Disables FG when upscaler is title-own (`VC-030`), clamps FSR FG to `2x` (`VC-032`), reconciles `LARP_ONE_QUEUE=1` (`VC-034`), prevents `OptiScaler` + `FSR FG proxy` double-wrapping (`VC-035`), and enforces strictly **one** DXGI swap-chain owner (`XeSS FG > FSR FG Proxy > Present Queue > Direct`, `VC-033` / `VC-036`).
+- **L4 — Low-Latency Pacers:** Keeps NVIDIA Reflex off on non-NVIDIA GPUs (`VC-040`, no `nvapi64.dll` probing), AMD Anti-Lag 2 off on non-AMD GPUs (`VC-041`), pauses Anti-Lag 2 whenever any FG or FSR FG proxy is active (`VC-042`), and pauses Reflex while XeSS FG's XeLL owns pacing (`VC-043`).
+- **L5 — Memory, VRAM, Display & Safety:** Auto-enables **Memory Saver** (`5s / 3s / 2s` idle shadow RAM trim vs `10s / 5s / 2s`) on `<= 24 GiB` RAM hosts (`LARP_MEMORY_SAVER`, `VC-055`), gates AMD-only `LARP_KEEP_SRV_LAYOUT` and `LARP_GUARD_MESH_INDIRECT` by vendor (`VC-053`), disables `LARP_REBAR_LOCKFREE` when GPU upload heaps are disabled/unsupported (`VC-058`), warns on `Series X` with `<= 16 GiB` RAM / `<= 10 GiB` VRAM (`VC-056`), and checks Windows commit headroom (`VC-057`).
+- **L6 — CPU Budgets & Env Hygiene:** Bounds `LARP_SUBRENDER_WORKERS` and `LARP_PIPELINE_BACKGROUND_THREADS` to logical/E-core topology (`VC-060`–`VC-061`) and reports deprecated `LARP_*` variables (`VC-062`).
+- **Structured Fault Diagnostics:** `host::fail` classifies GPU/commit failures into `VC-ERR-101` (commit/pagefile 1455), `VC-ERR-201` (OOM `0x8007000E`), `VC-ERR-202` (TDR/device removed), and `VC-ERR-203` (`0x887A0020`), and writes a path-redacted JSON report when `LARP_TECH_REPORT` is set.
 
-### 2. Targeted Stability Fixes (Zero Cache Break)
-- **FSR 4 → 3.x fallback leak fix (`crates/larp-gpu/src/fsr.rs`):** Destroys a non-null FidelityFX context returned on error before retrying the FSR 3.x fallback (credited to `clancy-larp`).
-- **Heap-event record pool sentinel guard (`apps/larp/src/heap_events.rs`):** Stops writing at address `0` when the 48-byte record pool free-list head reaches `0x1_FFFF` (`larp#6419`, credited to `clancy-larp`).
+### 2. CLI Pre-Flight Check, `F10` Hub & Launcher Integration
+- **`vicecore.exe doctor [--json] [--console series-s|series-x]`:** Fast, read-only DXGI + host RAM/CPU + SDK + mod compatibility check (respects `--lang ar`).
+- **`F10 → Tools → Tech Coordinator`:** Shows live compatibility counts and cycles conflict/adjustment notes on `Enter`, plus immediate feedback when live settings trigger a conflict.
+- **Launcher System Tab:** Added the **Tech Check** button (runs `doctor` against the currently selected UI settings), a **Tech Coordinator Ready** status badge, and automatic `logs\tech-report.json` output.
 
-### 3. Simplified Launcher & Verified Defaults
-- **Clean 4-card Settings page:** Collapsed 9 cards (~42 controls) down to **4 plain-language groups** (`Display & FPS`, `Graphics`, `Language & Input`, `Advanced` — 24 real, wired options). Safe engine optimizations (`LARP_DEFER_LISTS`, `LARP_REBAR_LOCKFREE`, `LARP_WARM_MANIFEST`, `LARP_HEAP_PASS_HELPERS`, `LARP_DISABLE_ECOQOS`, `LARP_RAW_MOUSE_THREAD`, `LARP_ECORE_OFFLOAD`, `LARP_EVEN_PACING`) run automatically under the hood.
-- **Restored sharp defaults & presets:**
-  - `Auto` upscaler defaults to **AMD FSR 4 (AI)** (`4.1`, with automatic `3.x` fallback) on AMD RDNA2/3/4 GPUs with `>= 10 GB` VRAM, **NVIDIA DLSS** on RTX GPUs, and **AMD FSR 3.1** otherwise.
-  - **`Smooth & Sharp` (default):** `1080p` on mid-range / 8–12 GB GPUs (`1440p` on higher-tier GPUs), **`Full RT`** (keeping native dynamic shadows without VRS blockiness), **`Quality (67%)`**, and **async 2x Frame Generation** (`Series S` profile default for `<= 24 GB` RAM / `<= 12 GB` VRAM).
-  - **`Performance`:** `1080p`, `Balanced (58%)`, `Smart RT + VRS`, Frame Generation `Off`.
-  - **`High Quality`:** `1440p` (`1080p` on `<= 8 GB`), `Full RT`, `Quality (67%)` (or `Ultra Quality` on high-tier GPUs), async 2x Frame Generation.
-- **Environment variable audit:** Removed dead `LARP_VSYNC`, `LARP_TEARING`, and `LARP_WEATHER_FIX` variables; wired **Allow Tearing** to the real **`LARP_NO_TEARING=1`** flag when disabled.
+### 3. Internal Audit Fixes
+- **Warm pipeline manifest fix (`crates/larp-gpu/src/pipeline/manifest.rs`):** Added `LARP_NO_TEARING`, `LARP_MEMORY_SAVER`, `LARP_TECH_*`, and missing runtime-only variables to `RUNTIME_ONLY` so toggling them never invalidates a warm pipeline manifest (while keeping all shader-description switches hashed).
+- **Pre-D3D12 & live mod safety (`apps/larp/src/mods.rs`, `crates/larp-hle/src/mods_runtime.rs`):** Enforced coordinator bridge gates, legacy neural-rendering / CUDA-HIP shim blocking, and `vicehook.dll` sibling `.asi` delegation.
+- **Overlay header:** Updated the `F10` hub header to `VICECORE · HUB`.
 
 ---
 
@@ -51,7 +54,7 @@
 ## Building & Testing from Source
 
 ```powershell
-cargo test -p larp-gpu -p larp-hle -p larp-game -p larp
+cargo test -p larp-core -p larp-gpu -p larp-hle -p larp-game -p larp
 ```
 
 ```powershell
@@ -76,4 +79,4 @@ cargo build --release --bin larp
 
 Licensed under **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [`LICENSE`](LICENSE) and [`THIRD-PARTY.md`](THIRD-PARTY.md).
 
-Built on the upstream open-source `larp` and `larp-amd` compatibility architecture, sharing the `VODKA v0.7.6` and `vodka-rdna` core with compatible GPL-3.0-or-later fixes credited to `ka1qux/clancy-larp`, `VictoryX-dev/Revive`, `MiniXS`, and community contributors.
+Built on the upstream open-source `larp` and `larp-amd` compatibility architecture, sharing the `VODKA v0.7.6` and `vodka-rdna` core with compatible GPL-3.0-or-later fixes and ideas credited to `skuza-oss/vodka`, `VGLALALA/vodka-rdna`, `Praisser/DarlingLucia`, `ka1qux/clancy-larp`, `VictoryX-dev/Revive`, `MiniXS`, and community contributors.

@@ -142,7 +142,8 @@ mod writers;
 
 pub use host::{
     alt_enter, ask_borderless, borderless_status, note_title_window, on_background_thread, on_every_report,
-    on_failure, on_frame_thread, on_recording_thread, on_report, set_cursor_wanted, set_on_close, shown_window,
+    on_failure, on_frame_thread, on_recording_thread, on_report, probe_primary_adapter, set_cursor_wanted,
+    set_on_close, shown_window,
 };
 
 /// PCI vendor ID of the active D3D12 host adapter (`0x1002` AMD, `0x10DE` NVIDIA,
