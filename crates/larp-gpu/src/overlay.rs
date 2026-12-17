@@ -945,7 +945,6 @@ mod tests {
                 pair("mode", Tone::Dim, "quality 1.50x", Tone::Value),
                 pair("resolution", Tone::Dim, "1280x720 > 1920x1080", Tone::Value),
                 pair("frame gen", Tone::Dim, "FSR 3 (3.1.6) 2x", Tone::Rgb([132, 204, 148])),
-                pair("DLSS 5", Tone::Dim, "Compute 75%", Tone::Rgb([132, 204, 148])),
                 pair("pipelines", Tone::Dim, "52193", Tone::Value),
             ],
         };

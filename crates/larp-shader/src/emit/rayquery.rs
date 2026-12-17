@@ -546,10 +546,9 @@ fn emit_trace_ray_inline(
     s.op(block, "rayQuery_TraceRayInline", Attr::NoUnwind, s.t.void, 179, &args);
 }
 
-/// Checks that the ray is ordered and its non-negative lower bound fits inside TMax.
-/// Compares the endpoint bits so the guard agrees with the range passed to TraceRayInline
-/// even when floating-point comparisons flush subnormals.
-/// Ported from `larpcity/larp#4550` (GPL-3.0-or-later).
+/// Emits DXIL ray-validity checks (`origin`, `direction` ordered, and when `clamp_tmin`
+/// is set `tmin` ordered and `select(tmin > 0.0, tmin, 0.0) <= tmax`; otherwise
+/// `tmin <= tmax` directly) in block `c`, returning `(valid, non_negative_tmin)` (larpcity/larp#3586).
 fn emit_ray_valid(
     s: &mut crate::emit::shader::Shader,
     c: usize,
@@ -559,133 +558,21 @@ fn emit_ray_valid(
     origin: [V; 3],
     direction: [V; 3],
 ) -> (V, V) {
-    let inf = s.m.i32(f32::INFINITY.to_bits());
-    let max_bits = s.m.cast(c, Cast::Bitcast, tmax, s.t.i32);
-    let neg_zero = s.m.i32((-0.0_f32).to_bits());
-    let max_is_neg_zero = s.m.cmp(c, pred::EQ, max_bits, neg_zero);
-    let (mut valid, clamped_tmin) =
-        if !clamp_tmin && s.m.float_k(tmin).is_some_and(|v| v.to_bits() == 0) {
-            // Most sites start at literal +0. The allowed TMax encodings are +0 through +inf, plus -0.
-            let non_negative = s.m.cmp(c, pred::IULE, max_bits, inf);
-            (s.m.bin(c, Bin::Or, non_negative, max_is_neg_zero), tmin)
-        } else {
-            let zero = s.m.i32(0);
-            let min_bits = s.m.cast(c, Cast::Bitcast, tmin, s.t.i32);
-            let (bits, clamped) = if clamp_tmin {
-                let non_negative = s.m.cmp(c, pred::IULE, min_bits, inf);
-                let bits = s.m.select(c, non_negative, min_bits, zero);
-                (bits, s.m.cast(c, Cast::Bitcast, bits, s.t.f32))
-            } else {
-                (min_bits, tmin)
-            };
-            // A signed comparison rejects negative TMax, except that -0 is the same endpoint as +0.
-            let max_key = s.m.select(c, max_is_neg_zero, zero, max_bits);
-            let in_order = s.m.cmp(c, pred::SLE, bits, max_key);
-            let ordered = s.m.cmp(c, pred::ORD, tmin, tmax);
-            (s.m.bin(c, Bin::And, ordered, in_order), clamped)
-        };
+    let (mut valid, clamped_tmin) = if clamp_tmin {
+        let tmin_ord = s.m.cmp(c, pred::ORD, tmin, tmin);
+        let zero_f = s.m.f32(0);
+        // `fcmp ogt(tmin, +0.0)` with `select` guarantees `-0.0`, negative subnormals,
+        // and NaN produce canonical `+0.0` (`0x0000_0000`) across all drivers.
+        let tmin_pos = s.m.cmp(c, pred::OGT, tmin, zero_f);
+        let clamped_tmin = s.m.select(c, tmin_pos, tmin, zero_f);
+        let in_order = s.m.cmp(c, pred::OLE, clamped_tmin, tmax);
+        (s.m.bin(c, Bin::And, tmin_ord, in_order), clamped_tmin)
+    } else {
+        (s.m.cmp(c, pred::OLE, tmin, tmax), tmin)
+    };
     for &v in origin.iter().chain(&direction) {
         let ordered = s.m.cmp(c, pred::ORD, v, v);
         valid = s.m.bin(c, Bin::And, valid, ordered);
     }
     (valid, clamped_tmin)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::emit::shader::Shader;
-    #[cfg(windows)]
-    use crate::emit::validator;
-
-    fn build_ray_valid_shader(clamp_tmin: bool) -> (Vec<u8>, Vec<String>) {
-        let mut s = Shader::new(false);
-        s.threads = Some([64, 1, 1]);
-        let i32t = s.t.i32;
-        let f32t = s.t.f32;
-        let (b, zero, one) = (0, s.m.i32(0), s.m.i32(1));
-        let (in_h, out_h) = (s.root_srv_handle(0), s.root_uav_handle(0));
-        let tid = s.op(b, "threadId.i32", Attr::ReadNone, i32t, 93, &[zero]);
-        let stride32 = s.m.i32(32);
-        let in_off0 = s.m.bin(b, Bin::Mul, tid, stride32);
-        let sixteen = s.m.i32(16);
-        let in_off1 = s.m.bin(b, Bin::Add, in_off0, sixteen);
-        let res_ty = s.m.named_struct("dx.types.ResRet.i32", vec![i32t; 5]);
-        let (undef, four, mask_f) = (s.m.undef(i32t), s.m.i32(4), s.m.i8(0xF));
-        let row0 = s.op(
-            b,
-            "rawBufferLoad.i32",
-            Attr::ReadOnly,
-            res_ty,
-            139,
-            &[in_h, in_off0, undef, mask_f, four],
-        );
-        let row1 = s.op(
-            b,
-            "rawBufferLoad.i32",
-            Attr::ReadOnly,
-            res_ty,
-            139,
-            &[in_h, in_off1, undef, mask_f, four],
-        );
-        let mut f = Vec::with_capacity(8);
-        for c in 0..4 {
-            let v = s.m.extract(b, row0, c);
-            f.push(s.m.cast(b, Cast::Bitcast, v, f32t));
-        }
-        for c in 0..4 {
-            let v = s.m.extract(b, row1, c);
-            f.push(s.m.cast(b, Cast::Bitcast, v, f32t));
-        }
-        let tmin = if clamp_tmin { f[0] } else { s.m.f32(0) };
-        let (valid, clamped_tmin) = emit_ray_valid(
-            &mut s,
-            b,
-            tmin,
-            clamp_tmin,
-            f[1],
-            [f[2], f[3], f[4]],
-            [f[5], f[6], f[7]],
-        );
-        let valid_i32 = s.m.select(b, valid, one, zero);
-        let clamped_i32 = s.m.cast(b, Cast::Bitcast, clamped_tmin, i32t);
-        let eight = s.m.i32(8);
-        let out_off = s.m.bin(b, Bin::Mul, tid, eight);
-        let mask = s.m.i8(0x3);
-        s.op(
-            b,
-            "rawBufferStore.i32",
-            Attr::NoUnwind,
-            s.t.void,
-            140,
-            &[out_h, out_off, undef, valid_i32, clamped_i32, undef, undef, mask, four],
-        );
-        s.m.terminate(b, Term::Ret);
-        let dxil = s.finish();
-        let ops: Vec<String> = crate::emit::lower::int_image_load_tests::dxil_names(&dxil)
-            .into_iter()
-            .filter_map(|n| n.strip_prefix("dx.op.").map(str::to_string))
-            .collect();
-        (dxil, ops)
-    }
-
-    #[test]
-    fn ray_valid_emits_bit_compare_and_validates() {
-        for clamp_tmin in [true, false] {
-            let (mut shader, ops) = build_ray_valid_shader(clamp_tmin);
-            assert!(
-                !ops.iter().any(|op| op == "binary.f32"),
-                "the range check must not use FMax: {ops:?}"
-            );
-            #[cfg(windows)]
-            {
-                let explicit = validator::Validator::default_path();
-                if let Ok(mut v) = validator::Validator::load(explicit.as_deref()) {
-                    v.validate(&mut shader)
-                        .unwrap_or_else(|e| panic!("clamp_tmin={clamp_tmin}: {e}"));
-                }
-            }
-            let _ = shader;
-        }
-    }
 }

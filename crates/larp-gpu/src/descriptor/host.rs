@@ -130,9 +130,6 @@ pub(crate) struct HostHeap {
     /// Lock-free 1-bit-per-slot shadow of `buffers` membership so non-buffer
     /// views skip locking `buffers` and `changed`.
     is_buffer: Box<[std::sync::atomic::AtomicU64]>,
-    /// View heaps: 1 bit per title slot, set while a buffer view slot the
-    /// title freed is held back from its pool (`crate::slotfree`, larp#6652).
-    buffer_held: Box<[std::sync::atomic::AtomicU64]>,
     /// Of those and of the slots that left the set: the ones written since
     /// [`HostHeap::buffer_changes`] last took them.
     changed: Mutex<std::collections::HashSet<u32>>,
@@ -574,9 +571,6 @@ impl HostHeap {
             shifts,
             buffers: Mutex::default(),
             is_buffer: (0..(count as usize).div_ceil(64))
-                .map(|_| std::sync::atomic::AtomicU64::new(0))
-                .collect(),
-            buffer_held: (0..if sampler { 0 } else { (count as usize).div_ceil(64) })
                 .map(|_| std::sync::atomic::AtomicU64::new(0))
                 .collect(),
             changed: Mutex::default(),
@@ -1396,57 +1390,11 @@ impl HostHeap {
     /// buffer views, the next [`HostHeap::buffer_changes`] gives it, as it
     /// does a slot written, and whatever looks at it then finds no view
     /// there. Counted.
-    fn is_buffer_bit(&self, index: u32) -> bool {
-        let bit = 1u64 << (index & 63);
-        self.is_buffer
-            .get((index as usize) >> 6)
-            .is_some_and(|w| w.load(std::sync::atomic::Ordering::Acquire) & bit != 0)
-    }
-
     pub(crate) fn buffer_slot_freed(&self, index: u32) {
         use std::sync::atomic::Ordering::Relaxed;
         FREED_SLOTS[0].fetch_add(1, Relaxed);
-        if !self.is_buffer_bit(index) {
-            return;
-        }
         if self.buffers.lock().unwrap_or_else(|e| e.into_inner()).contains(&index) {
             FREED_SLOTS[1].fetch_add(1, Relaxed);
-            if !self.buffer_slot_held(index) {
-                self.changed.lock().unwrap_or_else(|e| e.into_inner()).insert(index);
-            }
-        }
-    }
-
-    pub(crate) fn buffer_slot_held(&self, index: u32) -> bool {
-        let bit = 1u64 << (index & 63);
-        self.buffer_held
-            .get((index as usize) >> 6)
-            .is_some_and(|w| w.load(std::sync::atomic::Ordering::Acquire) & bit != 0)
-    }
-
-    fn set_buffer_held(&self, index: u32, held: bool) -> bool {
-        use std::sync::atomic::Ordering::AcqRel;
-        let bit = 1u64 << (index & 63);
-        let Some(w) = self.buffer_held.get((index as usize) >> 6) else {
-            return false;
-        };
-        let was = if held { w.fetch_or(bit, AcqRel) } else { w.fetch_and(!bit, AcqRel) };
-        was & bit != 0
-    }
-
-    pub(crate) fn buffer_slot_freeing(&self, index: u32) {
-        if index >= self.count {
-            return;
-        }
-        let _stripe = self.made_locks[(index as usize) & (self.made_locks.len() - 1)].0.lock().unwrap_or_else(|e| e.into_inner());
-        if self.is_buffer_bit(index) {
-            self.set_buffer_held(index, true);
-        }
-    }
-
-    pub(crate) fn buffer_slot_returning(&self, index: u32) {
-        let was_held = self.set_buffer_held(index, false);
-        if was_held || self.is_buffer_bit(index) {
             self.changed.lock().unwrap_or_else(|e| e.into_inner()).insert(index);
         }
     }
@@ -1851,11 +1799,6 @@ impl HostHeap {
         // Generations start at 1, so a made slot's key is never 0.
         let key = u64::from(generation) << 32 | u64::from(i);
         let view = (tag == VIEW_TAG).then(|| view_at(i, generation)).flatten();
-        // A buffer view slot the title freed keeps what it shows and its stride until
-        // the title's pool has it back (`larpcity/larp#6652`).
-        if view.is_none() && self.buffer_slot_held(index) {
-            return None;
-        }
         // A slot the title freed while it showed a texture of
         // `crate::texevents`' registry keeps showing it until the title's
         // pool has it back, for the lists that may pick it by an index from
@@ -3626,7 +3569,7 @@ pub(super) fn make(view: &View, at: D3D12_CPU_DESCRIPTOR_HANDLE) -> Option<(Kept
             Some((None, 0))
         }
         View::ConsoleSampler(words) => {
-            let desc = crate::sampler::console(words, crate::sampler::aniso_point_mip(device));
+            let desc = crate::sampler::console(words);
             // SAFETY: a slot of our sampler heap.
             unsafe { device.CreateSampler(&desc, at) };
             Some((None, 0))

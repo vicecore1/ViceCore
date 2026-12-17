@@ -22,22 +22,18 @@
 // itself.
 
 cbuffer Params : register(b0) {
-    uint g_mode;            // 0 encode, 1 resolve, 2 cross-vendor compute NR
-    uint g_hdr;             // the picture is HDR10: PQ over BT.2020
-    uint g_src_srgb;        // the picture's view decodes sRGB itself
-    uint g_same_size;       // the model works at the picture's size
+    uint g_mode;       // 0 encode, 1 resolve
+    uint g_hdr;        // the picture is HDR10: PQ over BT.2020
+    uint g_src_srgb;   // the picture's view decodes sRGB itself
+    uint g_same_size;  // the model works at the picture's size
     uint g_src_w;
     uint g_src_h;
     uint g_work_w;
     uint g_work_h;
-    float g_white;          // HDR10: the nits that are 1.0 (paper white)
-    float g_max_ratio;      // HDR10: the most a pixel's light is raised
-    float g_intensity;      // overall neural-style strength (0.0 .. 1.5)
-    uint g_style;           // 0 Natural, 1 Photoreal, 2 Cinematic, 3 Vivid
-    float g_local_structure;// edge-preserving micro-structure strength (0.0 .. 1.5)
-    float g_local_tone;     // local dynamic tone contrast (-0.5 .. 1.0)
-    float g_skin_protect;   // YCbCr skin smoothness preservation (0.0 .. 1.0)
+    float g_white;     // HDR10: the nits that are 1.0 (paper white)
+    float g_max_ratio; // HDR10: the most a pixel's light is raised
     float g_pad0;
+    float g_pad1;
 };
 
 Texture2D<float4> g_src : register(t0);   // the title's picture
@@ -181,114 +177,10 @@ void resolve_pass(uint2 tid) {
     g_dst[tid] = float4(encode(finite_or_zero(result)), source.a);
 }
 
-float3 load_work(int2 at) {
-    int2 q = clamp(at, int2(0, 0), int2((int)g_work_w - 1, (int)g_work_h - 1));
-    return srgb_to_linear(g_src.Load(int3(q, 0)).rgb);
-}
-
-// Smooth YCbCr skin-tone detector so faces keep natural skin smoothness while
-// materials (asphalt, metal, foliage, cloth) receive crisp micro-structure.
-float skin_mask(float3 srgb) {
-    float cb = -0.168736 * srgb.r - 0.331264 * srgb.g + 0.500000 * srgb.b + 0.5;
-    float cr =  0.500000 * srgb.r - 0.418688 * srgb.g - 0.081312 * srgb.b + 0.5;
-    float m_cb = smoothstep(0.28, 0.34, cb) * (1.0 - smoothstep(0.47, 0.53, cb));
-    float m_cr = smoothstep(0.51, 0.56, cr) * (1.0 - smoothstep(0.66, 0.72, cr));
-    return saturate(m_cb * m_cr);
-}
-
-// Cross-vendor D3D12 Compute Neural-Style Rendering pass (AMD RDNA2/3/4, Intel Arc, NVIDIA):
-// Edge-preserving bilateral multi-scale micro-structure, local shadow/highlight tone mapping,
-// skin-aware preservation, and 4 style profiles — runs at working size before resolve_pass.
-void compute_nr_pass(uint2 tid) {
-    if (tid.x >= g_work_w || tid.y >= g_work_h) {
-        return;
-    }
-    int2 p = int2(tid);
-    float3 c_srgb = g_src.Load(int3(p, 0)).rgb;
-    float3 c = srgb_to_linear(c_srgb);
-    float luma_c = dot(c, LUMA);
-
-    // Fine 4-neighbour + wide 4-neighbour edge-preserving bilateral filter (prevents halos)
-    static const int2 FINE_OFF[4] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) };
-    static const int2 WIDE_OFF[4] = { int2(2, 2), int2(-2, 2), int2(2, -2), int2(-2, -2) };
-
-    float3 fine_acc = c;
-    float fine_w = 1.0;
-    [unroll] for (int i = 0; i < 4; ++i) {
-        float3 n = load_work(p + FINE_OFF[i]);
-        float dl = dot(n, LUMA) - luma_c;
-        float w = exp(-dl * dl * 28.0);
-        fine_acc += n * w;
-        fine_w += w;
-    }
-    float3 fine_blur = fine_acc / fine_w;
-
-    float3 wide_acc = fine_blur;
-    float wide_w = 1.0;
-    [unroll] for (int j = 0; j < 4; ++j) {
-        float3 n = load_work(p + WIDE_OFF[j]);
-        float dl = dot(n, LUMA) - luma_c;
-        float w = exp(-dl * dl * 12.0);
-        wide_acc += n * w;
-        wide_w += w;
-    }
-    float3 wide_blur = wide_acc / wide_w;
-
-    float skin = skin_mask(c_srgb) * saturate(g_skin_protect);
-    float struct_strength = clamp(g_local_structure, 0.0, 1.5) * (1.0 - 0.72 * skin);
-
-    // Edge-clamped micro-structure detail enhancement
-    float3 detail = c - fine_blur;
-    float3 clamped_detail = clamp(detail, -0.14, 0.14);
-    float3 out_lin = max(c + clamped_detail * (0.68 * struct_strength), 0.0);
-
-    // Local bilateral tone balance (lifts dark midtones, enriches material depth)
-    float luma_wide = dot(wide_blur, LUMA);
-    float tone_strength = clamp(g_local_tone, -0.5, 1.0);
-    float local_diff = luma_c - luma_wide;
-    float shadow_lift = (1.0 - smoothstep(0.02, 0.36, luma_wide)) * max(tone_strength, 0.0) * 0.16;
-    float tone_gain = clamp(1.0 + local_diff * (0.45 * tone_strength) + shadow_lift, 0.72, 1.42);
-    out_lin *= tone_gain;
-
-    // 4 Style Profiles (0 Natural, 1 Photoreal, 2 Cinematic, 3 Vivid)
-    float l_out = dot(out_lin, LUMA);
-    if (g_style == 1) {
-        // Photoreal: clean filmic S-curve micro-contrast + balanced daylight neutrality
-        float3 s_curve = out_lin * out_lin * (3.0 - 2.0 * saturate(out_lin));
-        out_lin = lerp(out_lin, s_curve, 0.16);
-        out_lin = lerp(float3(l_out, l_out, l_out), out_lin, 1.05);
-    } else if (g_style == 2) {
-        // Cinematic: warm golden Vice highlights + cool deep twilight shadows
-        float hi = smoothstep(0.30, 0.85, l_out);
-        float sh = 1.0 - smoothstep(0.0, 0.35, l_out);
-        float3 tint = lerp(float3(1.0, 1.0, 1.0), float3(1.06, 1.01, 0.94), hi)
-                    * lerp(float3(1.0, 1.0, 1.0), float3(0.94, 0.98, 1.07), sh);
-        out_lin *= tint;
-        out_lin = lerp(float3(l_out, l_out, l_out), out_lin, 1.08);
-    } else if (g_style == 3) {
-        // Vivid: rich neon Vice saturation + crisp luminance punch
-        out_lin = lerp(float3(l_out, l_out, l_out), out_lin, 1.22);
-        out_lin = pow(max(out_lin, 1e-6), 1.04);
-    } else {
-        // Natural: gentle fidelity boost
-        out_lin = lerp(float3(l_out, l_out, l_out), out_lin, 1.02);
-    }
-
-    // Soft highlight roll-off + intensity blend against original proxy
-    float strength = clamp(g_intensity, 0.0, 1.5);
-    float3 blended = lerp(c, out_lin, min(strength, 1.0));
-    if (strength > 1.0) {
-        blended = max(blended + (out_lin - c) * (strength - 1.0) * 0.55, 0.0);
-    }
-    g_dst[tid] = float4(linear_to_srgb(saturate(blended)), 1.0);
-}
-
 [numthreads(8, 8, 1)]
 void main(uint3 tid : SV_DispatchThreadID) {
     if (g_mode == 0) {
         encode_pass(tid.xy);
-    } else if (g_mode == 2) {
-        compute_nr_pass(tid.xy);
     } else {
         resolve_pass(tid.xy);
     }

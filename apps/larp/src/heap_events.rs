@@ -1168,21 +1168,57 @@ extern "system" fn hit_record_built(geometry: usize, record: usize, a3: usize, a
     result
 }
 
+/// Rebuilds the 48-byte record pool could not give a record to (`larp#6419`).
+static RECORDS_KEPT: AtomicU64 = AtomicU64::new(0);
+
+/// In the record pool's descriptor: the word whose low 17 bits are the head
+/// of its free list (`0x1FFFF`: the end mark, no free record).
+const RECORD_POOL_HEAD_AT: usize = 0x18;
+
+fn record_pool_head_empty(head: u64) -> bool {
+    head & 0x1_FFFF == 0x1_FFFF
+}
+
+unsafe fn record_pool_empty(pool: usize) -> bool {
+    // SAFETY: `pool` is the title's global for the record pool's descriptor.
+    unsafe {
+        let descriptor: usize = global(pool);
+        descriptor != 0 && record_pool_head_empty(load::<u64>(descriptor + RECORD_POOL_HEAD_AT))
+    }
+}
+
 /// In place of `gpupool_record48_rebuild_q(set)`: whether it writes a
 /// record is read at entry; then the function, and the record it wrote, by
 /// the index it returns (passed back).
+///
+/// When the 48-byte record pool is empty, the title's allocator returns 0
+/// and the function writes the new record at address 0 (`larp#6419`, ported
+/// from `ka1qux/clancy-larp` `6f59eb1`, GPL-3.0-or-later). Keep the existing
+/// record and leave the rebuild bit set so a later call retries once freed.
 extern "system" fn record_rebuilt(set: usize) -> u64 {
     // SAFETY: the function as it was.
     let original: extern "system" fn(usize) -> u64 = unsafe { original(RECORD_REBUILD) };
-    if !heapfeed::on() {
-        return original(set);
-    }
     let Some((t, image)) = TABLE.get() else {
         return original(set);
     };
     let r = &t.record_pool;
     // SAFETY: the set the title passed, alive for this call.
     let writes = set != 0 && unsafe { load::<i64>(set + r.rebuild_at) } < 0;
+    // SAFETY: the pool's descriptor, a title global read only when not 0.
+    if writes && unsafe { record_pool_empty(image + r.pool) } {
+        let kept = RECORDS_KEPT.fetch_add(1, Ordering::Relaxed);
+        if kept == 0 || kept.is_power_of_two() {
+            tracing::warn!(
+                "graphics records: the title's 48-byte record pool is empty; skipping rebuild to avoid a null write (larp#6419; {} so far)",
+                kept + 1
+            );
+        }
+        // SAFETY: as above.
+        return unsafe { load::<u64>(set + r.rebuild_at) } & r.index_mask;
+    }
+    if !heapfeed::on() {
+        return original(set);
+    }
     let result = original(set);
     if writes {
         // SAFETY: the title's global, the pool's descriptor (read only when
@@ -1570,4 +1606,17 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
     }
     heapfeed::hooked();
     tracing::debug!("hook: heap events: all 17 hooks in; the title's statements that a range of the graphics heap is written are heard");
+}
+
+#[cfg(test)]
+mod record_pool_tests {
+    use super::record_pool_head_empty;
+
+    #[test]
+    fn record_pool_head_marks_the_end_of_its_free_list() {
+        assert!(record_pool_head_empty(0x1_FFFF));
+        assert!(record_pool_head_empty(0xFFFF_0000_0001_FFFF));
+        assert!(!record_pool_head_empty(0));
+        assert!(!record_pool_head_empty(0x1_FFFE));
+    }
 }

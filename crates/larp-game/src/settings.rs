@@ -41,20 +41,10 @@ pub enum Target {
     /// The upscaled picture's sharpening (`larp_gpu::sharpen`): 0 off
     /// to 1.
     Sharpening,
-    /// DLSS 5 Neural Rendering (`larp_gpu::dlss::nr`): 0 off, 1 on (NVIDIA NGX/openNR + AMD/Intel Compute NR).
+    /// NVIDIA DLSS 5 Neural Rendering (`larp_gpu::dlss::nr`): 0 off, 1 on.
     NeuralRendering,
     /// DLSS 5 Neural Rendering internal scale (`larp_gpu::dlss::nr::ask_scale`): 1.0, 0.75, 0.5.
     NeuralRenderingScale,
-    /// DLSS 5 style profile (`larp_gpu::dlss::nr::ask_style`): 0 Natural, 1 Photoreal, 2 Cinematic, 3 Vivid.
-    NeuralRenderingStyle,
-    /// DLSS 5 overall strength (`larp_gpu::dlss::nr::ask_intensity`): 0.0 to 1.5.
-    NeuralRenderingIntensity,
-    /// DLSS 5 edge-preserving micro-structure detail (`larp_gpu::dlss::nr::ask_local_structure`): 0.0 to 1.5.
-    NeuralRenderingStructure,
-    /// DLSS 5 local dynamic lighting/tone (`larp_gpu::dlss::nr::ask_local_tone`): -0.5 to 1.0.
-    NeuralRenderingTone,
-    /// DLSS 5 skin-tone smoothness preservation (`larp_gpu::dlss::nr::ask_skin_protect`): 0.0 to 1.0.
-    NeuralRenderingSkin,
     /// Live exposure brightness offset in EV (`larp_gpu::planes`): -2.0 to +2.0.
     Exposure,
     /// The window as a borderless one over its monitor (`larp_gpu::host::ask_borderless`):
@@ -93,12 +83,7 @@ impl Target {
             Target::UpscalerScale => Some("performance"),
             Target::Sharpening => Some("off"),
             Target::NeuralRendering => Some("off"),
-            Target::NeuralRenderingScale => Some("75%"),
-            Target::NeuralRenderingStyle => Some("photoreal"),
-            Target::NeuralRenderingIntensity => Some("85%"),
-            Target::NeuralRenderingStructure => Some("80%"),
-            Target::NeuralRenderingTone => Some("35%"),
-            Target::NeuralRenderingSkin => Some("75%"),
+            Target::NeuralRenderingScale => Some("100%"),
             Target::Exposure => Some("0.0 EV"),
             Target::Borderless => Some("as the window is (Alt+Enter switches)"),
             Target::Reflex => Some("on"),
@@ -124,11 +109,6 @@ impl Target {
             | Target::Sharpening
             | Target::NeuralRendering
             | Target::NeuralRenderingScale
-            | Target::NeuralRenderingStyle
-            | Target::NeuralRenderingIntensity
-            | Target::NeuralRenderingStructure
-            | Target::NeuralRenderingTone
-            | Target::NeuralRenderingSkin
             | Target::Exposure
             | Target::Borderless
             | Target::FrameGeneration
@@ -382,101 +362,6 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
         env: Some("LARP_BORDERLESS"),
-    },
-    Setting {
-        key: "neural_rendering",
-        page: Page::Picture,
-        label: "DLSS 5 Neural Rendering",
-        about: "DLSS 5 Neural Rendering (press F5 in game for live settings). Uses NVIDIA NGX/openNR on RTX, optional local dlss5nr_runtime.dll + HIP SDK 7.x on AMD, or a lightweight shader fallback (labeled honestly as not DLSS 5) when absent.",
-        target: Target::NeuralRendering,
-        choices: &[c("off", 0.0), c("on", 1.0)],
-        when: When::Now,
-        env: Some("LARP_DLSS_NR"),
-    },
-    Setting {
-        key: "neural_rendering_scale",
-        page: Page::Picture,
-        label: "DLSS 5 resolution",
-        about: "Working resolution of DLSS 5 Neural Rendering (100%, 75%, or 50%). Lower values reduce GPU cost while preserving native display sharpness.",
-        target: Target::NeuralRenderingScale,
-        choices: &[c("100%", 1.0), c("75%", 0.75), c("50%", 0.5)],
-        when: When::Now,
-        env: Some("LARP_DLSS_NR_SCALE"),
-    },
-    Setting {
-        key: "neural_rendering_style",
-        page: Page::Picture,
-        label: "DLSS 5 style",
-        about: "Visual tone profile for DLSS 5: Natural (subtle), Photoreal (crisp daylight micro-contrast), Cinematic (warm highlights & cool shadows), or Vivid.",
-        target: Target::NeuralRenderingStyle,
-        choices: &[c("natural", 0.0), c("photoreal", 1.0), c("cinematic", 2.0), c("vivid", 3.0)],
-        when: When::Now,
-        env: Some("LARP_DLSS_NR_STYLE"),
-    },
-    Setting {
-        key: "neural_rendering_intensity",
-        page: Page::Picture,
-        label: "DLSS 5 strength",
-        about: "Overall blend intensity of DLSS 5 Neural Rendering (0% to 150%). Adjust live with F5 to taste.",
-        target: Target::NeuralRenderingIntensity,
-        choices: &[
-            c("0%", 0.0),
-            c("25%", 0.25),
-            c("50%", 0.50),
-            c("70%", 0.70),
-            c("85%", 0.85),
-            c("100%", 1.0),
-            c("125%", 1.25),
-            c("150%", 1.50),
-        ],
-        when: When::Now,
-        env: Some("LARP_DLSS_NR_INTENSITY"),
-    },
-    Setting {
-        key: "neural_rendering_structure",
-        page: Page::Picture,
-        label: "DLSS 5 micro-detail",
-        about: "Edge-preserving surface micro-structure for asphalt, vehicles, metal and foliage without silhouette halos.",
-        target: Target::NeuralRenderingStructure,
-        choices: &[
-            c("0%", 0.0),
-            c("40%", 0.40),
-            c("60%", 0.60),
-            c("80%", 0.80),
-            c("100%", 1.0),
-            c("125%", 1.25),
-            c("150%", 1.50),
-        ],
-        when: When::Now,
-        env: Some("LARP_DLSS_NR_STRUCTURE"),
-    },
-    Setting {
-        key: "neural_rendering_tone",
-        page: Page::Picture,
-        label: "DLSS 5 dynamic lighting",
-        about: "Local shadow/highlight dynamic tone depth (-50% softer, +35% balanced, +100% punchy).",
-        target: Target::NeuralRenderingTone,
-        choices: &[
-            c("-50%", -0.50),
-            c("0%", 0.0),
-            c("20%", 0.20),
-            c("35%", 0.35),
-            c("55%", 0.55),
-            c("75%", 0.75),
-            c("100%", 1.0),
-        ],
-        when: When::Now,
-        env: Some("LARP_DLSS_NR_TONE"),
-    },
-    Setting {
-        key: "neural_rendering_skin",
-        page: Page::Picture,
-        label: "DLSS 5 skin protection",
-        about: "Protects character faces and skin tones from excessive micro-sharpening while keeping world materials crisp.",
-        target: Target::NeuralRenderingSkin,
-        choices: &[c("0%", 0.0), c("25%", 0.25), c("50%", 0.50), c("75%", 0.75), c("100%", 1.0)],
-        when: When::Now,
-        env: Some("LARP_DLSS_NR_SKIN"),
     },
     Setting {
         key: "frame_generation",

@@ -692,12 +692,6 @@ mod sampler {
                 _ => (larp_core::i18n::text("menu.choice.off").to_owned(), Tone::Dim),
             };
             rows.push(line(larp_core::i18n::text("perf.frame_gen"), fg, fg_tone));
-            // DLSS 5 Neural Rendering status when enabled (honestly distinguishes real NGX / AMD dlss5nr vs shader fallback).
-            if crate::dlss::nr::asked() {
-                let (tag, is_real) = crate::dlss::nr::overlay_tag();
-                let label = if is_real || crate::dlss::nr::backend_kind() != 2 { "DLSS 5" } else { "NR FILTER" };
-                rows.push(line(label, tag, if is_real { Tone::Rgb(GENERATED) } else { Tone::Dim }));
-            }
             // AMD Anti-Lag 2: on with the frames it paced, paused while frame generation runs.
             match crate::antilag::status() {
                 Some((true, paced)) => {

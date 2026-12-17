@@ -481,8 +481,8 @@ pub fn handle_window_message(
             false
         }
         wm::WM_KEYDOWN => {
-            // F10 (Hub), F5 (DLSS 5 Settings), or F12 (Mods Manager) releases mouse capture cleanly
-            if wparam == 0x79 /* VK_F10 */ || wparam == 0x74 /* VK_F5 */ || wparam == 0x7B /* VK_F12 */ {
+            // F10 (Settings) or F12 (Mods Manager) releases mouse capture cleanly
+            if wparam == 0x79 /* VK_F10 */ || wparam == 0x7B /* VK_F12 */ {
                 set_capture(hwnd, false);
             }
             false

@@ -319,6 +319,11 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     let tried_3x = picked.as_ref().is_some_and(|(_, name)| name.starts_with('3'));
     if (result != ffx::OK || context.is_null()) && !tried_3x {
         if let Some((fb_id, fb_name)) = offered.iter().find(|(_, name)| name.starts_with('3')) {
+            if !context.is_null() {
+                // SAFETY: a context the runtime made despite reporting failure; not yet shared.
+                let _ = unsafe { (api.destroy)(&mut context, std::ptr::null()) };
+                context = std::ptr::null_mut();
+            }
             tracing::warn!(
                 result,
                 tried = picked.as_ref().map_or("runtime default", |(_, n)| n.as_str()),

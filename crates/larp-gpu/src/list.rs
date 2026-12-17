@@ -1266,7 +1266,6 @@ fn unlike(dst: This, src: This) -> bool {
 
 extern "system" fn copy_resource(this: This, dst: This, src: This) {
     let _zone = larp_tracy::zone_fine!("list: copy resource");
-    use windows::core::Interface;
     let Some(list) = host_list(this) else {
         return;
     };
@@ -1274,7 +1273,7 @@ extern "system" fn copy_resource(this: This, dst: This, src: This) {
         crate::resource::host_resource(dst),
         crate::resource::host_resource(src),
     ) {
-        if to.as_raw() == from.as_raw() || unlike(dst, src) {
+        if unlike(dst, src) {
             return;
         }
         // A source the title fills holds what its statements put there
@@ -1311,37 +1310,6 @@ pub(crate) struct CopyLocation {
     resource: This,
     kind: u32,
     footprint: crate::resource::PlacedFootprint,
-}
-
-/// Subresource index encoded in `CopyLocation` when `kind == 0` (`larpcity/larp#6533`).
-fn copy_location_subresource(location: &CopyLocation) -> Option<u32> {
-    (location.kind == 0).then_some(location.footprint.offset as u32)
-}
-
-/// Rejects full-subresource self-copies, degenerate boxes, or overlapping same-subresource copies (`larpcity/larp#6533`).
-fn same_subresource_copy_conflicts(
-    dst_subresource: u32,
-    src_subresource: u32,
-    x: u32,
-    y: u32,
-    z: u32,
-    source_box: Option<[u32; 6]>,
-) -> bool {
-    if dst_subresource != src_subresource {
-        return false;
-    }
-    let Some([left, top, front, right, bottom, back]) = source_box else {
-        return true;
-    };
-    if left >= right || top >= bottom || front >= back {
-        return true;
-    }
-    let overlaps_1d = |src_min: u32, src_max: u32, dst_min: u32| -> bool {
-        let extent = u64::from(src_max - src_min);
-        let dst_max = u64::from(dst_min) + extent;
-        u64::from(src_min) < dst_max && u64::from(dst_min) < u64::from(src_max)
-    };
-    overlaps_1d(left, right, x) && overlaps_1d(top, bottom, y) && overlaps_1d(front, back, z)
 }
 
 /// Texture to texture on the GPU; buffer to texture through an upload
@@ -1440,15 +1408,6 @@ extern "system" fn copy_texture_region(
         let Some(texture) = crate::resource::host_resource(src.resource) else {
             return;
         };
-        if to.as_raw() == texture.as_raw()
-            && let (Some(dst_sub), Some(src_sub)) =
-                (copy_location_subresource(&dst), copy_location_subresource(&src))
-        {
-            let src_box = unsafe { source_box.as_ref() }.copied();
-            if same_subresource_copy_conflicts(dst_sub, src_sub, x, y, z, src_box) {
-                return;
-            }
-        }
         #[cfg(feature = "diagnostics")]
         if crate::texture::title_written(texture) {
             crate::texture::used(src.resource);
@@ -1483,16 +1442,7 @@ extern "system" fn copy_texture_region(
             None => list.note_op(text),
         }
     }
-    const _: () = {
-        assert!(size_of::<CopyLocation>() == size_of::<D3D12_TEXTURE_COPY_LOCATION>());
-        assert!(
-            std::mem::offset_of!(CopyLocation, footprint)
-                == std::mem::offset_of!(D3D12_TEXTURE_COPY_LOCATION, Anonymous)
-        );
-        assert!(std::mem::offset_of!(crate::resource::PlacedFootprint, offset) == 0);
-        assert!(size_of::<[u32; 6]>() == size_of::<D3D12_BOX>());
-        assert!(align_of::<[u32; 6]>() == align_of::<D3D12_BOX>());
-    };
+    const _: () = assert!(size_of::<CopyLocation>() == size_of::<D3D12_TEXTURE_COPY_LOCATION>());
     // SAFETY: an open list; both locations in the host's layout, naming
     // live resources; the box is the title's (same layout).
     unsafe {
@@ -1847,11 +1797,6 @@ extern "system" fn clear_rtv(
     }
 }
 
-fn dsv_clear_flags(flags: u32) -> Option<i32> {
-    let clear = (flags & 3) as i32;
-    (clear != 0).then_some(clear)
-}
-
 /// `ClearDepthStencilView(handle, flags, depth, stencil, count, rects)`;
 /// flags: 1 depth, 2 stencil.
 extern "system" fn clear_dsv(
@@ -1865,9 +1810,6 @@ extern "system" fn clear_dsv(
 ) {
     let _zone = larp_tracy::zone_fine!("list: clear");
     use windows::Win32::Graphics::Direct3D12::D3D12_CLEAR_FLAGS;
-    let Some(clear_flags) = dsv_clear_flags(flags) else {
-        return;
-    };
     let (Some(list), Some(record)) = (host_list(this), crate::descriptor::dsv_record(handle))
     else {
         return;
@@ -1904,7 +1846,7 @@ extern "system" fn clear_dsv(
     // SAFETY: an open list, a fresh view of a live texture.
     unsafe {
         list.list
-            .ClearDepthStencilView(dsv, D3D12_CLEAR_FLAGS(clear_flags), depth, stencil, rects)
+            .ClearDepthStencilView(dsv, D3D12_CLEAR_FLAGS(flags as i32 & 3), depth, stencil, rects)
     };
 }
 
@@ -2014,16 +1956,6 @@ extern "system" fn end_query(this: This, heap: This, kind: u32, index: u32) {
 /// run on the host GPU; their results are plausible values, not measured
 /// ones (time spans come out as the submission's length). The title
 /// resolves none of them.
-fn resolve_range_fits(offset: u64, count: u64, elem_bytes: u64, size: u64) -> bool {
-    if !offset.is_multiple_of(8) {
-        return false;
-    }
-    count
-        .checked_mul(elem_bytes)
-        .and_then(|total| offset.checked_add(total))
-        .is_some_and(|end| end <= size)
-}
-
 extern "system" fn resolve_queries(
     this: This,
     heap: This,
@@ -2039,7 +1971,7 @@ extern "system" fn resolve_queries(
         return;
     };
     if let Some((answers, at)) = crate::query::resolved(heap, kind, first, count) {
-        if !resolve_range_fits(offset, at.len() as u64, 8, size) {
+        if offset + at.len() as u64 * 8 > size {
             return;
         }
         if let Some(list) = host_list(this) {
@@ -2059,7 +1991,7 @@ extern "system" fn resolve_queries(
         PIPELINE_STATISTICS => (Written::Value(0), 88),
         _ => (Written::Value(0), 16),
     };
-    if !resolve_range_fits(offset, u64::from(count), bytes, size) {
+    if offset + u64::from(count) * bytes > size {
         return;
     }
     for i in 0..u64::from(count) {
@@ -2458,29 +2390,6 @@ fn count_draw() {
 /// through the host's indirect execution (`State::execute_indirect`).
 /// shortcut: signatures that change root arguments are dropped (logged
 /// once per signature).
-fn indirect_record_bytes(args: &[[u32; 4]], stride: u32, max: u32) -> Option<u64> {
-    let [[kind, ..]] = args else {
-        return None;
-    };
-    let minimum = match *kind {
-        0 => 16,
-        1 => 20,
-        2 | 10 | 105 => 12,
-        _ => return None,
-    };
-    (max != 0 && stride >= minimum && stride.is_multiple_of(4))
-        .then(|| u64::from(stride) * u64::from(max))
-}
-
-fn indirect_buffer_address(base: u64, width: u64, offset: u64, bytes: u64) -> Option<u64> {
-    if bytes == 0 || !offset.is_multiple_of(4) || offset.checked_add(bytes)? > width {
-        return None;
-    }
-    let address = base.checked_add(offset)?;
-    address.checked_add(bytes)?;
-    Some(address)
-}
-
 extern "system" fn execute_indirect(
     this: This,
     signature: This,
@@ -2491,19 +2400,12 @@ extern "system" fn execute_indirect(
     count_offset: u64,
 ) {
     let _zone = larp_tracy::zone_fine!("list: ExecuteIndirect");
-    if max == 0 {
-        return;
-    }
     count_draw();
     let Some((stride, args)) = crate::signature::layout(signature) else {
         return;
     };
-    let address = indirect_record_bytes(args, stride, max).and_then(|bytes| {
-        crate::resource::buffer_bytes(arguments)
-            .and_then(|(p, width)| indirect_buffer_address(p as u64, width, offset, bytes))
-    });
-    let counter = crate::resource::buffer_bytes(count)
-        .and_then(|(p, width)| indirect_buffer_address(p as u64, width, count_offset, 4));
+    let address = crate::resource::buffer_bytes(arguments).map(|(p, _)| p as u64 + offset);
+    let counter = crate::resource::buffer_bytes(count).map(|(p, _)| p as u64 + count_offset);
     let mut ran = false;
     if let ([[kind, ..]], Some(address)) = (args, address)
         && (count.is_null() || counter.is_some())
@@ -2970,49 +2872,4 @@ pub(crate) fn table_reading() -> Option<impl Sized> {
 /// keyed by the list until its submission, `crate::dlssfg`).
 pub(crate) fn submitted_as(this: This) -> This {
     if thin::on() { thin::submitted_as(this) } else { this }
-}
-
-
-#[cfg(test)]
-mod spec_guard_tests {
-    use super::{
-        dsv_clear_flags, indirect_buffer_address, indirect_record_bytes, resolve_range_fits,
-        same_subresource_copy_conflicts,
-    };
-
-    #[test]
-    fn same_subresource_copy_conflicts_enforces_subresource_and_box_overlap() {
-        assert!(!same_subresource_copy_conflicts(1, 0, 0, 0, 0, None));
-        assert!(same_subresource_copy_conflicts(0, 0, 0, 0, 0, None));
-        assert!(same_subresource_copy_conflicts(0, 0, 64, 0, 0, Some([0, 0, 0, 0, 16, 1])));
-        assert!(!same_subresource_copy_conflicts(0, 0, 64, 0, 0, Some([0, 0, 0, 64, 64, 1])));
-        assert!(same_subresource_copy_conflicts(0, 0, 32, 32, 0, Some([0, 0, 0, 64, 64, 1])));
-    }
-
-    #[test]
-    fn dsv_clear_flags_rejects_zero_and_keeps_depth_stencil_bits() {
-        assert_eq!(dsv_clear_flags(0), None);
-        assert_eq!(dsv_clear_flags(0xFFFF_FFFC), None);
-        assert_eq!(dsv_clear_flags(1), Some(1));
-        assert_eq!(dsv_clear_flags(3), Some(3));
-    }
-
-    #[test]
-    fn resolve_range_fits_rejects_unaligned_overflow_and_out_of_bounds() {
-        assert!(resolve_range_fits(0, 4, 8, 32));
-        assert!(!resolve_range_fits(4, 1, 8, 32));
-        assert!(!resolve_range_fits(24, 2, 8, 32));
-        assert!(!resolve_range_fits(u64::MAX - 7, 1, 8, u64::MAX));
-    }
-
-    #[test]
-    fn indirect_guards_validate_stride_alignment_and_bounds() {
-        assert_eq!(indirect_record_bytes(&[[0, 0, 0, 0]], 16, 4), Some(64));
-        assert_eq!(indirect_record_bytes(&[[1, 0, 0, 0]], 20, 2), Some(40));
-        assert_eq!(indirect_record_bytes(&[[0, 0, 0, 0]], 16, 0), None);
-        assert_eq!(indirect_record_bytes(&[[1, 0, 0, 0]], 16, 1), None);
-        assert_eq!(indirect_buffer_address(0x1000, 64, 16, 32), Some(0x1010));
-        assert_eq!(indirect_buffer_address(0x1000, 64, 48, 32), None);
-        assert_eq!(indirect_buffer_address(0x1000, 64, 2, 16), None);
-    }
 }

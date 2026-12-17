@@ -1765,7 +1765,7 @@ fn progress_panel(made: u64, of: u64) -> crate::overlay::Panel {
     let cyan_part = filled / 2;
     let pink_part = filled.saturating_sub(cyan_part);
     const TIPS: [&str; 3] = [
-        "Keys: F10 Hub · F5 DLSS 5 · F12 Mods · F3 Perf · F6 Benchmark",
+        "Keys: F10 Hub · F12 Mods · F3 Perf · F6 Benchmark",
         "Full Ray Tracing · Uncapped FPS · Native Upscalers & Mods",
         "Shader cache active — future launches skip compilation",
     ];

@@ -147,33 +147,6 @@ pub fn load_optiscaler() {
     }
 }
 
-/// Optionally loads an external AMD DLSS 5 Neural Rendering runtime (such as
-/// `danielblnc/DLSS-NR-on-AMD`, whose native overlay opens via `End`) before D3D12
-/// initialization when explicitly opted in (`LARP_DLSS_NR_AMD=1` or `LARP_DLSS_NR_AMD_DLL`).
-/// Never patches or alters any external DLL binary or hotkey.
-pub fn load_dlss_nr_amd() {
-    const FILES: &[(&str, &str)] = &[
-        ("dlss-nr-amd", "dlssnr_on_amd.dll"),
-        ("dlss-nr-amd", "nvngx_dlssnr_amd.dll"),
-        ("dlss-nr-amd", "dxgi.dll"),
-        ("dlss-nr-amd", "version.dll"),
-    ];
-    let Some(dll) = find_addon_dll("LARP_DLSS_NR_AMD", "LARP_DLSS_NR_AMD_DLL", FILES) else {
-        return;
-    };
-    match larp_hle::mods_runtime::load_library_path(&dll) {
-        Ok(()) => {
-            larp_hle::mods_runtime::set_addon_state("dlss_nr_amd", true);
-            tracing::info!(path = %dll.display(), "External AMD DLSS-NR runtime loaded pre-D3D12 (native End overlay preserved)");
-            eprintln!("External AMD DLSS-NR runtime loaded ({}). End opens its native overlay.", dll.display());
-        }
-        Err(code) => {
-            tracing::warn!(path = %dll.display(), error = code, "External AMD DLSS-NR runtime failed to load");
-            eprintln!("External AMD DLSS-NR runtime did not load (Windows error {code}): built-in Compute NR remains available via F5.");
-        }
-    }
-}
-
 /// Discovers `.dll` and `.asi` mods across candidate directories (deduplicated by lowercase filename).
 /// Subdirectories (such as `mods\disabled\`) are intentionally skipped so disabled mods never load.
 pub(crate) fn discover_mod_files(dirs: &[PathBuf]) -> Vec<PathBuf> {

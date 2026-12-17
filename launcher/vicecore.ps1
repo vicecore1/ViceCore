@@ -1,4 +1,4 @@
-﻿# ViceCore v1.4.1 - PC Runtime Launcher (Full 16:9 Artwork · Native AMD dlss5nr [F5] · Crisp Overlay · v1.4 Shader & RT Core)
+﻿# ViceCore v1.4.2 - PC Runtime Launcher (Full 16:9 Artwork · FSR 4/3.1 · DLSS · XeSS 2 · Clean v1.3.3 / VODKA Core)
 param(
     [switch]$NoGui,
     [switch]$SmokeTest,
@@ -36,7 +36,7 @@ $LogoPath    = Join-Path $Assets 'gtavi-logo.png'
 $CacheDir    = Join-Path $Root 'cache'
 $DataDir     = Join-Path $Root 'data'
 $LogsDir     = Join-Path $Root 'logs'
-$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.4.1' }
+$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.4.2' }
 
 $XessUrl          = 'https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip'
 $XessSha          = '88B8A373F30E33F3558A77A93E634F11B8132FC3047EA1A8EDEEAD32B8471990'
@@ -210,65 +210,6 @@ function Convert-RegQword($val) {
     try { return [uint64]$val } catch { return [uint64]0 }
 }
 
-function Get-Dlss5NrStatus {
-    $cands = @(
-        (Join-Path $Bin 'dlss5nr\dlss5nr_runtime.dll'),
-        (Join-Path $ModsToolDir 'dlss5nr\dlss5nr_runtime.dll'),
-        (Join-Path $ModsToolDir 'dlss5-nr-amd-custom\OptiScaler\dlss5nr\dlss5nr_runtime.dll'),
-        (Join-Path $ModsToolDir 'dlss5-nr-amd-custom\dlss5nr\dlss5nr_runtime.dll'),
-        (Join-Path $ModsToolDir 'optiscaler\OptiScaler\dlss5nr\dlss5nr_runtime.dll'),
-        (Join-Path $Root 'dlss5nr\dlss5nr_runtime.dll'),
-        (Join-Path $Root 'OptiScaler\dlss5nr\dlss5nr_runtime.dll')
-    )
-    if ($env:LOCALAPPDATA) { $cands += (Join-Path $env:LOCALAPPDATA 'larp\dlss5nr\dlss5nr_runtime.dll') }
-    $dll = $null
-    foreach ($c in $cands) { if (Test-Path -LiteralPath $c) { $dll = $c; break } }
-    $rtDir = if ($dll) { Split-Path -Parent $dll } else { $null }
-    $missing = ''
-    if ($rtDir) {
-        $req = @('nvngx_dlssnr.dll','zluda\zluda_real.dll','zluda\nvcuda.dll','zluda\nvapi64.dll','zluda\nvngx.dll','kernels\kernels.txt','cache\ComputeCache\zluda2.db')
-        foreach ($r in $req) {
-            if (-not (Test-Path -LiteralPath (Join-Path $rtDir $r))) { $missing = $r; break }
-        }
-    }
-    $hip7Bin = $null
-    $hipChecks = [System.Collections.Generic.List[string]]::new()
-    if ($rtDir) { $hipChecks.Add($rtDir); $hipChecks.Add((Join-Path $rtDir 'zluda')) }
-    if ($env:HIP_PATH) { $hipChecks.Add((Join-Path $env:HIP_PATH 'bin')) }
-    if ($env:SystemRoot) { $hipChecks.Add((Join-Path $env:SystemRoot 'System32')) }
-    $pf = if ($env:ProgramFiles) { $env:ProgramFiles } else { 'C:\Program Files' }
-    foreach ($base in @((Join-Path $pf 'AMD\ROCm'), (Join-Path $pf 'AMD\HIP'))) {
-        if (Test-Path -LiteralPath $base) {
-            $dirs = @(Get-ChildItem -LiteralPath $base -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(\d+)(\.\d+)*$' } | Sort-Object {
-                $parts = $_.Name.Split('.'); [int]$parts[0]*10000 + $(if ($parts.Length -gt 1) { [int]$parts[1]*100 } else { 0 }) + $(if ($parts.Length -gt 2) { [int]$parts[2] } else { 0 })
-            } -Descending)
-            foreach ($d in $dirs) {
-                if ([int]($d.Name.Split('.')[0]) -ge 7) { $hipChecks.Add((Join-Path $d.FullName 'bin')) }
-            }
-        }
-    }
-    foreach ($hb in $hipChecks) {
-        if ($hb -and (Test-Path -LiteralPath (Join-Path $hb 'amdhip64_7.dll'))) { $hip7Bin = $hb; break }
-    }
-    if (-not $hip7Bin) {
-        try {
-            $sp = Get-Command 'amdhip64_7.dll' -ErrorAction SilentlyContinue
-            if ($sp -and $sp.Source) { $hip7Bin = Split-Path -Parent $sp.Source }
-        } catch {}
-    }
-    $nhDll = $null
-    foreach ($nh in @(
-        (Join-Path $Bin 'dlss-nr-amd\dlssnr_on_amd.dll'),
-        (Join-Path $ModsToolDir 'dlss-nr-on-amd\dlssnr_on_amd.dll'),
-        (Join-Path $ModsToolDir 'dlss-nr-amd\dlssnr_on_amd.dll')
-    )) { if (Test-Path -LiteralPath $nh) { $nhDll = $nh; break } }
-    $state = if (-not $dll) { 'missing_runtime' } elseif ($missing) { 'incomplete' } elseif (-not $hip7Bin) { 'missing_hip' } else { 'ready' }
-    [pscustomobject]@{
-        DllPath = $dll; RuntimeDir = $rtDir; Missing = $missing; Hip7Bin = $hip7Bin
-        NeuralHubDll = $nhDll; State = $state; Ready = ($state -eq 'ready')
-    }
-}
-
 function Get-HardwareFast {
     $gpuList = [System.Collections.Generic.List[object]]::new()
     try {
@@ -342,7 +283,6 @@ function Get-HardwareFast {
     $xessSrReady = Test-Path -LiteralPath "$Bin\xess\libxess.dll"
     $xessFgReady = (Test-Path -LiteralPath "$Bin\xess\libxess_fg.dll") -and (Test-Path -LiteralPath "$Bin\xess\libxell.dll")
     $arabicReady = Test-Path -LiteralPath $ArabicPack
-    $dlss5Nr     = Get-Dlss5NrStatus
     $arabicFonts = @(Get-ChildItem -LiteralPath (Join-Path $ArabicDir 'fonts') -Filter 'ar_font_*.bin' -ErrorAction SilentlyContinue).Count
 
     $gpuTier = [double]$(switch -Regex ($name) {
@@ -374,7 +314,7 @@ function Get-HardwareFast {
         Cpu = $cpu; Os = $osVer
         FsrReady = $fsrReady; DlssSrReady = $dlssSrReady; DlssFgReady = $dlssFgReady
         XessSrReady = $xessSrReady; XessFgReady = $xessFgReady
-        ArabicReady = $arabicReady; ArabicFonts = $arabicFonts; Dlss5Nr = $dlss5Nr
+        ArabicReady = $arabicReady; ArabicFonts = $arabicFonts
         Score = $score; TierEn = $tierEn; TierAr = $tierAr
     }
 }
@@ -432,9 +372,9 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='Performance (50%)';   Ar='أداء عالٍ (50%)';  En='Performance (50%)' }
     )
     RenderProfile = @(
-        @{ Key='Smart RT + VRS'; Ar='تتبع أشعة ذكي + تظليل متغير';    En='Smart RT + VRS (Balanced)' },
+        @{ Key='Full RT';        Ar='تتبع أشعة كامل أصلي (موصى به)';  En='Full RT (Recommended)' },
         @{ Key='Full RT + VRS';  Ar='تتبع أشعة كامل + تظليل متغير';   En='Full RT + VRS (High Quality)' },
-        @{ Key='Full RT';        Ar='تتبع أشعة كامل أصلي';            En='Full RT Native (Heaviest)' },
+        @{ Key='Smart RT + VRS'; Ar='تتبع أشعة متوازن + تظليل متغير'; En='Smart RT + VRS (Faster)' },
         @{ Key='Fast RT + VRS';  Ar='أداء فائق للظلال + تظليل متغير'; En='Fast RT + VRS (Max FPS)' }
     )
     FrameRate = @(
@@ -455,42 +395,6 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='DLSS MFG 4x';           Ar='مضاعفة إنفيديا (4 أضعاف)';  En='DLSS MFG 4x' },
         @{ Key='XeSS FG 2x';            Ar='مضاعفة إنتل (ضعفان)';       En='XeSS FG 2x' }
     )
-    DlssPreset = @(
-        @{ Key='Auto'; Ar='تلقائي (الأحدث)'; En='Auto (Default M)' },
-        @{ Key='M';    Ar='نموذج م (دقة عالية)'; En='Preset M (Transformer)' },
-        @{ Key='K';    Ar='نموذج ك (الأخف)';     En='Preset K (Lighter)' },
-        @{ Key='L';    Ar='نموذج ل (متوازن)';    En='Preset L (Balanced)' },
-        @{ Key='J';    Ar='نموذج ج (كلاسيكي)';   En='Preset J (Classic)' }
-    )
-    Dlss5 = @(
-        @{ Key='Off';       Ar='إيقاف';                     En='Off' },
-        @{ Key='On (100%)'; Ar='تشغيل · دقة كاملة (100%)';  En='On · Full (100%)' },
-        @{ Key='On (75%)';  Ar='تشغيل · متوازن (75%)';      En='On · Balanced (75%)' },
-        @{ Key='On (50%)';  Ar='تشغيل · سريع (50%)';        En='On · Fast (50%)' }
-    )
-    Dlss5Style = @(
-        @{ Key='Natural';   Ar='طبيعي (ناعم)';       En='Natural (Subtle)' },
-        @{ Key='Photoreal'; Ar='واقعي (موصى به)';    En='Photoreal (Recommended)' },
-        @{ Key='Cinematic'; Ar='سينمائي (غروب)';     En='Cinematic (Vice)' },
-        @{ Key='Vivid';     Ar='حيوي (تباين عالٍ)';  En='Vivid (Punchy)' }
-    )
-    Dlss5Strength = @(
-        @{ Key='25%';  Ar='خفيف (25%)';       En='Light (25%)' },
-        @{ Key='50%';  Ar='معتدل (50%)';      En='Moderate (50%)' },
-        @{ Key='70%';  Ar='واضح (70%)';       En='Crisp (70%)' },
-        @{ Key='85%';  Ar='متوازن (85%)';     En='Balanced (85%)' },
-        @{ Key='100%'; Ar='كامل (100%)';      En='Full (100%)' },
-        @{ Key='125%'; Ar='قوي (125%)';       En='Strong (125%)' },
-        @{ Key='150%'; Ar='أقصى قوة (150%)';  En='Maximum (150%)' }
-    )
-    Dlss5Mode = @(
-        @{ Key='Async';  Ar='غير متزامن (سريع وموصى به)'; En='Async (Fast, Recommended)' },
-        @{ Key='Linear'; Ar='متزامن (كل إطار — أثقل)';     En='Linear (Every Frame, Slower)' }
-    )
-    DlssgSm86 = @(
-        @{ Key='Off'; Ar='إيقاف';                      En='Off' },
-        @{ Key='On';  Ar='تشغيل تلقائي قبل الرسوميات'; En='On (Pre-D3D12)' }
-    )
     OptiScaler = @(
         @{ Key='Off'; Ar='إيقاف';                      En='Off' },
         @{ Key='On';  Ar='تشغيل تلقائي قبل الرسوميات'; En='On (Pre-D3D12)' }
@@ -507,11 +411,6 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='Default'; Ar='افتراضية';          En='Default' },
         @{ Key='Medium';  Ar='متوسطة';            En='Medium' },
         @{ Key='Low';     Ar='منخفضة';            En='Low' }
-    )
-    TexStreaming = @(
-        @{ Key='Auto';    Ar='تلقائي حسب ذاكرة البطاقة'; En='Auto (Match VRAM)' },
-        @{ Key='Default'; Ar='افتراضي (عالي)';           En='Default (High)' },
-        @{ Key='Low';     Ar='خفيف (يوفر الذاكرة)';      En='Low (Saves VRAM)' }
     )
     Sharpening = @(
         @{ Key='0.5'; Ar='متوسطة (0.5)'; En='Medium (0.5)' },
@@ -553,18 +452,6 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='PlayStation'; Ar='بلايستيشن';    En='PlayStation' },
         @{ Key='Xbox';        Ar='إكس بوكس';     En='Xbox' }
     )
-    SubrenderWorkers = @(
-        @{ Key='Auto'; Ar='تلقائي (حسب المعالج)'; En='Auto (Match CPU)' },
-        @{ Key='5';    Ar='5 خيوط تصيير';         En='5 Threads' },
-        @{ Key='6';    Ar='6 خيوط تصيير';         En='6 Threads' },
-        @{ Key='7';    Ar='7 خيوط تصيير';         En='7 Threads' },
-        @{ Key='8';    Ar='8 خيوط تصيير';         En='8 Threads' }
-    )
-    WarmManifest = @(
-        @{ Key='On';     Ar='مفعّل (تشغيل فوري)';    En='On (Fastest Warm Boot)' },
-        @{ Key='Verify'; Ar='فحص وإصلاح تلقائي';     En='Verify & Repair' },
-        @{ Key='Off';    Ar='إيقاف (فحص كامل دائماً)'; En='Off (Full Scan)' }
-    )
     PipelineHold = @(
         @{ Key='Full'; Ar='كامل قبل الدخول (بدون طابور · موصى به)'; En='Full Pre-Compile (0 Queued · Recommended)' },
         @{ Key='Fast'; Ar='دخول سريع (استكمال بالخلفية · 4 أنوية)';  En='Fast Start (Background · 4 Threads)' }
@@ -582,67 +469,48 @@ $ModCategorySpecs = @(
 
 function Get-BestUpscaler($hw) {
     if ($hw.Vendor -eq 'NVIDIA' -and $hw.DlssSrReady) { return 'NVIDIA DLSS' }
-    if ($hw.Gen -eq 'RDNA4') { return 'AMD FSR 4 (AI)' }
+    if ($hw.Vendor -eq 'AMD' -and $hw.Gen -in 'RDNA4','RDNA3','RDNA2' -and $hw.VramGB -ge 10) { return 'AMD FSR 4 (AI)' }
     return 'AMD FSR 3.1'
 }
 
 function Get-OptimalDefaults($hw) {
-    $defRes = if ($hw.VramGB -gt 0 -and $hw.VramGB -le 8) { '1080p' } else { '1440p' }
+    $defRes = if (($hw.VramGB -gt 0 -and $hw.VramGB -le 8) -or $hw.GpuTier -lt 3.5) { '1080p' } else { '1440p' }
     $defCon = if ($hw.VramGB -ge 16 -and $hw.RamGB -ge 32 -and $hw.GpuTier -ge 3.8) { 'Series X' } else { 'Series S' }
     $defTex = if ($hw.VramGB -eq 0 -or $hw.VramGB -ge 12) { 'Full' } else { 'Medium' }
+    $defFg  = if ($hw.Vendor -eq 'NVIDIA' -and $hw.DlssFgReady -and $hw.Gen -in 'Blackwell','Ada') { 'DLSS FG 2x' } else { 'FSR 2x Smooth (Async)' }
     [ordered]@{
-        GameDir            = ''
-        ActivePreset       = '1'
-        UiLanguage         = 'العربية'
-        GameLocale         = 'English (en-US)'
-        ArabicMod          = if ($hw.ArabicReady) { 'On' } else { 'Off' }
-        ArabicFont         = 'IBM Plex Arabic'
-        EnableMods         = 'On'
-        Console            = $defCon
-        Resolution         = $defRes
-        Upscaler           = 'Auto (Best for GPU)'
-        UpscaleQuality     = 'Balanced (58%)'
-        RenderProfile      = 'Smart RT + VRS'
-        Sharpening         = '0.5'
-        MotionBlur         = 'Off'
-        DepthOfField       = 'Off'
-        TexStreaming       = 'Auto'
-        FrameRate          = 'Uncapped'
-        FrameGen           = 'Off'
-        DlssPreset         = 'Auto'
-        Dlss5              = 'Off'
-        Dlss5Style         = 'Photoreal'
-        Dlss5Strength      = '85%'
-        Dlss5Mode          = 'Async'
-        DlssgSm86          = 'Off'
-        OptiScaler         = 'Off'
-        AntiLag            = 'Auto'
-        Window             = 'Borderless'
-        VSync              = 'Off'
-        AllowTearing       = 'On'
-        EvenPacing         = 'On'
-        HidePipelineBanner = 'Off'
-        WeatherFix         = 'Off'
-        TextureDetail      = $defTex
-        Controls           = 'Auto'
-        Prompts            = 'Auto'
-        RawMouseThread     = 'On'
-        Overlay            = 'On'
-        SkipIntro          = 'On'
-        AutoHygiene        = 'On'
-        HeapPassHelpers    = 'On'
-        KeepSrvLayout      = 'Off'
-        GuardMeshIndirect  = 'Off'
-        DisableEcoQos      = 'On'
-        SubrenderWorkers   = 'Auto'
-        RebarLockFree      = 'On'
-        WarmManifest       = 'On'
-        PipelineHold       = 'Full'
-        ECoreOffload       = 'On'
-        HeroScene          = '0'
-        AutoCycle          = 'On'
-        Extra              = ''
-        PublicMigrated     = '5'
+        GameDir        = ''
+        ActivePreset   = '1'
+        UiLanguage     = 'العربية'
+        GameLocale     = 'English (en-US)'
+        ArabicMod      = if ($hw.ArabicReady) { 'On' } else { 'Off' }
+        ArabicFont     = 'IBM Plex Arabic'
+        EnableMods     = 'On'
+        Console        = $defCon
+        Resolution     = $defRes
+        Upscaler       = 'Auto (Best for GPU)'
+        UpscaleQuality = 'Quality (67%)'
+        RenderProfile  = 'Full RT'
+        Sharpening     = '0.4'
+        MotionBlur     = 'Off'
+        DepthOfField   = 'Off'
+        FrameRate      = 'Uncapped'
+        FrameGen       = $defFg
+        OptiScaler     = 'Off'
+        AntiLag        = 'Auto'
+        Window         = 'Borderless'
+        AllowTearing   = 'On'
+        TextureDetail  = $defTex
+        Controls       = 'Auto'
+        Prompts        = 'Auto'
+        Overlay        = 'On'
+        SkipIntro      = 'On'
+        AutoHygiene    = 'On'
+        PipelineHold   = 'Full'
+        HeroScene      = '0'
+        AutoCycle      = 'On'
+        Extra          = ''
+        PublicMigrated = '6'
     }
 }
 
@@ -678,7 +546,19 @@ function Load-Settings($hw, $Defaults) {
         $validKeys = @($LocalizedChoiceSpecs[$k] | ForEach-Object { $_.Key })
         if ($s[$k] -notin $validKeys) { $s[$k] = $Defaults[$k] }
     }
-    foreach ($flag in @('ArabicMod','EnableMods','Overlay','SkipIntro','AutoHygiene','AutoCycle','VSync','AllowTearing','EvenPacing','HidePipelineBanner','WeatherFix','RawMouseThread','HeapPassHelpers','KeepSrvLayout','GuardMeshIndirect','DisableEcoQos','RebarLockFree','ECoreOffload')) {
+    $migVer = 0; [void][int]::TryParse([string]$s.PublicMigrated, [ref]$migVer)
+    if ((Test-Path -LiteralPath $Ini) -and $migVer -lt 6) {
+        $s.Resolution     = $Defaults.Resolution
+        $s.Upscaler       = $Defaults.Upscaler
+        $s.UpscaleQuality = $Defaults.UpscaleQuality
+        $s.RenderProfile  = $Defaults.RenderProfile
+        $s.FrameGen       = $Defaults.FrameGen
+        $s.Sharpening     = $Defaults.Sharpening
+        $s.Console        = $Defaults.Console
+        $s.ActivePreset   = '1'
+        $s.PublicMigrated = '6'
+    }
+    foreach ($flag in @('ArabicMod','EnableMods','Overlay','SkipIntro','AutoHygiene','AutoCycle','AllowTearing')) {
         if ($s[$flag] -notin 'On','Off') { $s[$flag] = $Defaults[$flag] }
     }
     $scIdx = 0; [void][int]::TryParse([string]$s.HeroScene, [ref]$scIdx)
@@ -712,11 +592,14 @@ function Get-DirSizeMB([string]$path) {
     return [math]::Round($sum / 1MB, 1)
 }
 
-function Get-DetectedPreset($s) {
-    if ($s.Dlss5 -ne 'Off' -or $s.DlssgSm86 -ne 'Off' -or $s.OptiScaler -ne 'Off') { return 'custom' }
-    if ($s.FrameRate -eq 'Uncapped' -and $s.UpscaleQuality -eq 'Balanced (58%)' -and $s.RenderProfile -eq 'Smart RT + VRS' -and $s.FrameGen -eq 'Off') { return '1' }
-    if ($s.FrameRate -eq 'Uncapped' -and $s.UpscaleQuality -eq 'Performance (50%)' -and $s.RenderProfile -eq 'Fast RT + VRS' -and $s.FrameGen -eq 'Off') { return 'perf' }
-    if ($s.FrameRate -eq 'Uncapped' -and $s.UpscaleQuality -eq 'Quality (67%)' -and $s.RenderProfile -eq 'Full RT + VRS' -and $s.FrameGen -ne 'Off') { return '2' }
+function Get-DetectedPreset($s, $Defaults) {
+    if ($s.OptiScaler -ne 'Off' -or $s.FrameRate -ne 'Uncapped') { return 'custom' }
+    $defRes = if ($Defaults) { $Defaults.Resolution } else { '1080p' }
+    if ($s.Resolution -eq $defRes -and $s.UpscaleQuality -eq 'Quality (67%)' -and $s.RenderProfile -eq 'Full RT' -and $s.FrameGen -ne 'Off') { return '1' }
+    if ($s.Resolution -eq '1080p' -and $s.UpscaleQuality -eq 'Balanced (58%)' -and $s.RenderProfile -eq 'Smart RT + VRS' -and $s.FrameGen -eq 'Off') { return 'perf' }
+    $hiQual = if ($defRes -eq '1440p') { 'Ultra Quality (77%)' } else { 'Quality (67%)' }
+    $hiRes  = if ($s.Resolution -in '1440p','2160p') { $true } else { $false }
+    if ($hiRes -and $s.UpscaleQuality -eq $hiQual -and $s.RenderProfile -eq 'Full RT' -and $s.FrameGen -ne 'Off') { return '2' }
     return 'custom'
 }
 
@@ -746,17 +629,16 @@ function Measure-VramFit($hw, $s) {
         default         { 0.05 }
     }
     $fgGB     = if ($s.FrameGen -match '4x') { 0.75 } elseif ($s.FrameGen -match '3x') { 0.60 } elseif ($s.FrameGen -ne 'Off') { 0.45 } else { 0.0 }
-    $nrGB     = if ($s.Dlss5 -ne 'Off') { if ($hw.Vendor -eq 'NVIDIA' -or ($hw.Dlss5Nr -and $hw.Dlss5Nr.Ready)) { 0.85 } else { 0.25 } } else { 0.0 }
     $upGB     = switch ($s.UpscaleQuality) {
         'Native (100%)'       { 0.45 }
         'Ultra Quality (77%)' { 0.30 }
         'Quality (67%)'       { 0.15 }
         default               { 0.00 }
     }
-    $extraGB  = [math]::Round($texGB + $rtGB + $fgGB + $nrGB + $upGB, 2)
+    $extraGB  = [math]::Round($texGB + $rtGB + $fgGB + $upGB, 2)
     $estGB    = [math]::Round($baseGB + $resGB + $extraGB, 2)
     $verdict  = if ($estGB -ge $budgetGB) { 'over' } elseif (($estGB + 0.55) -ge $budgetGB) { 'tight' } else { 'fits' }
-    $canTrim  = ($verdict -eq 'over') -and ($s.Dlss5 -ne 'Off' -or $s.FrameGen -ne 'Off' -or $s.Console -eq 'Series X' -or $s.Resolution -eq '2160p' -or $s.TextureDetail -eq 'Full' -or $s.UpscaleQuality -in 'Native (100%)','Ultra Quality (77%)','Quality (67%)')
+    $canTrim  = ($verdict -eq 'over') -and ($s.FrameGen -ne 'Off' -or $s.Console -eq 'Series X' -or $s.Resolution -eq '2160p' -or $s.TextureDetail -eq 'Full' -or $s.UpscaleQuality -in 'Native (100%)','Ultra Quality (77%)','Quality (67%)')
     [pscustomobject]@{
         TotalGB  = [math]::Round($totalGB, 1)
         BudgetGB = $budgetGB
@@ -952,11 +834,7 @@ function Get-Launch($hw, $s) {
     if ($s.EnableMods -eq 'Off') { $e.LARP_NO_MODS = '1' } else { $e.LARP_MODS_DIR = $ModsDir }
 
     $texVal = switch ($s.TextureDetail) { 'Full'{'full'} 'Medium'{'1 level down'} 'Low'{'2 levels down'} default{'default'} }
-    $texStr = switch ($s.TexStreaming) {
-        'Default' { 'default' }
-        'Low'     { 'low' }
-        default   { if ($hw.VramGB -ge 12 -or $hw.VramGB -eq 0) { 'default' } else { 'low' } }
-    }
+    $texStr = if ($hw.VramGB -ge 12 -or $hw.VramGB -eq 0) { 'default' } else { 'low' }
     $sharpVal = if ($s.Sharpening -eq 'Off') { 'off' } else { $s.Sharpening }
 
     $game = [ordered]@{
@@ -1012,7 +890,7 @@ function Get-Launch($hw, $s) {
     $wantUp = if ($s.Upscaler -eq 'Auto (Best for GPU)') { Get-BestUpscaler $hw } else { $s.Upscaler }
     $upLabel = 'FSR 3.1'
     if ($wantUp -eq 'NVIDIA DLSS' -and $hw.Vendor -eq 'NVIDIA' -and $hw.DlssSrReady) {
-        $e.LARP_DLSS_PRESET = if ($s.DlssPreset -eq 'Auto') { 'M' } else { $s.DlssPreset }
+        $e.LARP_DLSS_PRESET = 'M'
         $upLabel = 'DLSS'
         $game['upscaler'] = 'dlss'; $game['upscaler_mode'] = $modeVal
     } elseif ($wantUp -eq 'Intel XeSS 2 (AI)' -and $hw.XessSrReady) {
@@ -1056,42 +934,8 @@ function Get-Launch($hw, $s) {
     } else {
         $e.LARP_FSR_FG_PROXY = '0'; $e.LARP_PRESENT_QUEUE = '0'; $e.LARP_FSR_FG_ASYNC = '0'; $game['frame_generation'] = 'off'
     }
-    $e.LARP_EVEN_PACING = if ($s.EvenPacing -eq 'Off' -and $fgPick -eq 'Off') { '0' } else { '1' }
+    $e.LARP_EVEN_PACING = '1'
 
-    if ($s.Dlss5 -eq 'On (100%)') {
-        $game['neural_rendering'] = 'on'; $game['neural_rendering_scale'] = '100%'
-    } elseif ($s.Dlss5 -eq 'On (75%)') {
-        $game['neural_rendering'] = 'on'; $game['neural_rendering_scale'] = '75%'
-    } elseif ($s.Dlss5 -eq 'On (50%)') {
-        $game['neural_rendering'] = 'on'; $game['neural_rendering_scale'] = '50%'
-    } else {
-        $game['neural_rendering'] = 'off'
-    }
-    $game['neural_rendering_style'] = ([string]$s.Dlss5Style).ToLower()
-    $game['neural_rendering_intensity'] = [string]$s.Dlss5Strength
-    if ($s.Dlss5 -ne 'Off' -and $hw.Vendor -eq 'AMD') {
-        $stNr = Get-Dlss5NrStatus
-        $hw.Dlss5Nr = $stNr
-        if ($stNr.DllPath) {
-            $e.LARP_DLSS5NR_DLL            = $stNr.DllPath
-            $e.LARP_DLSS5NR_ASYNC          = if ($s.Dlss5Mode -eq 'Linear') { '0' } else { '1' }
-            $e.DLSS5NR_ARCH_NEURAL         = '0x1B0'
-            $e.ZLUDA_NVAPI_GPU_ARCH_NEURAL = '0x1B0'
-        } elseif ($stNr.NeuralHubDll) {
-            $e.LARP_DLSS_NR_AMD     = '1'
-            $e.LARP_DLSS_NR_AMD_DLL = $stNr.NeuralHubDll
-        }
-    }
-
-    if ($s.DlssgSm86 -eq 'On' -and $hw.Vendor -eq 'NVIDIA' -and $s.OptiScaler -ne 'On') {
-        $e.LARP_DLSSG_SM86 = '1'
-        foreach ($candRoot in @((Join-Path $Bin 'dlssg_sm86'), (Join-Path $Root 'dlssg_sm86'), (Join-Path $ModsToolDir 'dlssg-for-sm86'), (Join-Path $ModsToolDir 'dlssg_sm86'))) {
-            if (Test-Path -LiteralPath $candRoot) {
-                $hit = Get-ChildItem -LiteralPath $candRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -in 'version.dll','dlssg_for_sm86.asi','dlssg_sm86.dll' } | Select-Object -First 1
-                if ($hit) { $e.LARP_DLSSG_SM86_DLL = $hit.FullName; break }
-            }
-        }
-    }
     if ($s.OptiScaler -eq 'On') {
         $e.LARP_OPTISCALER = '1'
         foreach ($candRoot in @((Join-Path $Bin 'optiscaler'), (Join-Path $Root 'optiscaler'), (Join-Path $ModsToolDir 'optiscaler'))) {
@@ -1115,10 +959,7 @@ function Get-Launch($hw, $s) {
     elseif ($latPick -eq 'AMD Anti-Lag 2' -and $fgPick -eq 'Off') { $game['antilag2'] = 'on' }
 
     $e.LARP_DISPLAY_MODE = $s.Window.ToLower()
-    $e.LARP_VSYNC        = if ($s.VSync -eq 'On') { '1' } else { '0' }
-    $e.LARP_TEARING      = if ($s.AllowTearing -eq 'Off') { '0' } else { '1' }
-    if ($s.HidePipelineBanner -eq 'On') { $e.LARP_HIDE_PIPELINE_BANNER = '1' }
-    if ($s.WeatherFix -eq 'On') { $e.LARP_WEATHER_FIX = '1' }
+    if ($s.AllowTearing -eq 'Off') { $e.LARP_NO_TEARING = '1' }
 
     $e.LARP_CONTROLS = switch ($s.Controls) { 'Mouse & Keyboard'{'mnk'} 'Controller Only'{'pad'} default{'auto'} }
     $e.LARP_MNK = if ($s.Controls -eq 'Controller Only') { '0' } else { '1' }
@@ -1127,8 +968,7 @@ function Get-Launch($hw, $s) {
     if ($hw.Gen -eq 'RDNA2') { $e.LARP_HEAP_FIRST_LANE = '1'; $e.LARP_MESH_COUNTS = 'exact' }
     if ($s.Overlay -eq 'On') { $e.LARP_PERF_OVERLAY = '1' }
 
-    # Core v1.4.1 Engine Settings (runtime-only toggles)
-    # Full Pre-Compile (default): finishes ALL pipelines at the menu before entering gameplay (0 queued in game, rock-solid 1% lows).
+    # Core v1.4.2 Engine Settings (safe automatic optimizations; runtime-only, zero cache break)
     if ($s.PipelineHold -eq 'Fast') {
         $e.LARP_PIPELINE_HOLD = 'drawn'; $e.LARP_KEEP_DRAWN = '1'; $e.LARP_PIPELINE_WAIT_MS = '4'
         $e.LARP_PIPELINE_BACKGROUND_THREADS = '4'
@@ -1136,14 +976,12 @@ function Get-Launch($hw, $s) {
         $e.LARP_PIPELINE_HOLD = 'all'; $e.LARP_KEEP_DRAWN = '1'
     }
     $e.LARP_DEFER_LISTS       = '1'
-    $e.LARP_REBAR_LOCKFREE    = if ($s.RebarLockFree -eq 'Off') { '0' } else { '1' }
-    $e.LARP_WARM_MANIFEST     = switch ($s.WarmManifest) { 'Verify'{'verify'} 'Off'{'0'} default{'1'} }
-    $e.LARP_HEAP_PASS_HELPERS = if ($s.HeapPassHelpers -eq 'Off') { '0' } else { '1' }
-    if ($s.KeepSrvLayout -eq 'On') { $e.LARP_KEEP_SRV_LAYOUT = '1' }
-    if ($s.GuardMeshIndirect -eq 'On') { $e.LARP_GUARD_MESH_INDIRECT = '1' }
-    $e.LARP_DISABLE_ECOQOS    = if ($s.DisableEcoQos -eq 'Off') { '0' } else { '1' }
-    $e.LARP_RAW_MOUSE_THREAD  = if ($s.RawMouseThread -eq 'Off') { '0' } else { '1' }
-    $e.LARP_ECORE_OFFLOAD     = if ($s.ECoreOffload -eq 'Off') { '0' } else { '1' }
+    $e.LARP_REBAR_LOCKFREE    = '1'
+    $e.LARP_WARM_MANIFEST     = '1'
+    $e.LARP_HEAP_PASS_HELPERS = '1'
+    $e.LARP_DISABLE_ECOQOS    = '1'
+    $e.LARP_RAW_MOUSE_THREAD  = '1'
+    $e.LARP_ECORE_OFFLOAD     = '1'
     $e.LARP_RECORD_PRIORITY = 'on'; $e.LARP_WINDOW_PRIORITY = '1'
     $e.LARP_CATALOG_MMAP = '1'; $e.LARP_PIPELINE_IDLE_S = '0'; $e.LARP_HEAP_TRIM = '1'
     $e.LARP_ARENA_KEEP = '256'; $e.LARP_DENORMALS = 'flush'; $e.LARP_JOBPOOL_SCALE = '4'
@@ -1151,8 +989,7 @@ function Get-Launch($hw, $s) {
     $e.LARP_RESIDENCY_ALIAS_POOL = '1'; $e.LARP_ALIAS_OVERLAP_LIMIT = '1'; $e.LARP_HDR_RT_32BIT = '1'
     $e.LARP_BLAS_FAST_TRACE = '1'; $e.LARP_CORES = 'fast'
     $e.LARP_FG_FLICK_DEG = '14'; $e.LARP_TEXTURE_AT_CACHE = '1'; $e.LARP_SWAPCHAIN_MATCH_OUTPUT = '1'; $e.LARP_DSP_REVERB = '0'
-    if ($s.SubrenderWorkers -in '5','6','7','8') { $e.LARP_SUBRENDER_WORKERS = $s.SubrenderWorkers }
-    elseif ($hw.Cores -ge 8) { $e.LARP_SUBRENDER_WORKERS = '5' }
+    if ($hw.Cores -ge 8) { $e.LARP_SUBRENDER_WORKERS = '5' }
     if ($hw.RamGB -le 18 -and $hw.Threads -lt 12) { $e.LARP_PRELOAD_THREADS = 'medium' }
     if ($hw.VramGB -gt 0 -and $hw.VramGB -le 12) { $e.LARP_TEX_BLOCK_MB = '32' }
     if ($hw.VramGB -gt 0 -and $hw.VramGB -lt 12) { $e.LARP_LOAD_RESET = '0' }
@@ -1168,18 +1005,16 @@ function Get-Launch($hw, $s) {
     $rtAr  = switch ($s.RenderProfile) { 'Smart RT + VRS'{'تتبع أشعة ذكي'} 'Full RT + VRS'{'تتبع أشعة كامل'} 'Fast RT + VRS'{'أداء فائق'} default{'تتبع أشعة أصلي'} }
     $rtEn  = switch ($s.RenderProfile) { 'Smart RT + VRS'{'Smart RT + VRS'} 'Full RT + VRS'{'Full RT + VRS'} 'Fast RT + VRS'{'Fast RT + VRS'} default{'Full RT'} }
     $fgAr  = if ($fgPick -ne 'Off') { ' · مضاعفة الإطارات' } else { '' }
-    $nrAr  = if ($s.Dlss5 -ne 'Off') { ' · تصيير عصبي' } else { '' }
     $fpsAr = if ($s.FrameRate -eq 'Uncapped') { 'إطارات مفتوحة' } else { "$($s.FrameRate) إطاراً" }
     $arAr  = if ($arabicActive) { ' · تعريب مفعّل' } else { '' }
     $fgEn  = if ($fgPick -ne 'Off') { " + $fgPick" } else { '' }
-    $nrEn  = if ($s.Dlss5 -ne 'Off') { ' + DLSS 5' } else { '' }
     $fpsEn = if ($s.FrameRate -eq 'Uncapped') { 'Uncapped FPS' } else { "$($s.FrameRate) FPS" }
     $arEn  = if ($arabicActive) { ' · Arabic' } else { '' }
 
     [pscustomobject]@{
         Env = $e; Cmd = $cmd; Game = $game; ArabicActive = $arabicActive
-        SummaryAr = "$resAr · $rtAr$fgAr$nrAr · $fpsAr$arAr"
-        SummaryEn = "$($s.Resolution) · $upLabel$fgEn$nrEn · $rtEn · $fpsEn$arEn"
+        SummaryAr = "$resAr · $rtAr$fgAr · $fpsAr$arAr"
+        SummaryEn = "$($s.Resolution) · $upLabel$fgEn · $rtEn · $fpsEn$arEn"
     }
 }
 
@@ -1187,7 +1022,7 @@ function Set-GameSettingsIni($game) {
     if (-not $script:TitleId) { return $null }
     $dir = Join-Path $DataDir $script:TitleId; $file = Join-Path $dir 'settings.ini'
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $picKeys = @('language','resolution','frame_rate','upscaler','upscaler_mode','upscaler_sharpening','exposure','borderless','frame_generation','frame_generator','neural_rendering','neural_rendering_scale','neural_rendering_style','neural_rendering_intensity','neural_rendering_structure','neural_rendering_tone','neural_rendering_skin','antilag2','reflex','taa','motion_blur','texture_detail','scaling_mode')
+    $picKeys = @('language','resolution','frame_rate','upscaler','upscaler_mode','upscaler_sharpening','exposure','borderless','frame_generation','frame_generator','antilag2','reflex','taa','motion_blur','texture_detail','scaling_mode')
     $sections = [ordered]@{ picture = [ordered]@{}; untested = [ordered]@{} }; $cur = 'untested'
     if (Test-Path -LiteralPath $file) {
         foreach ($line in ([IO.File]::ReadAllLines($file))) {
@@ -1206,7 +1041,7 @@ function Set-GameSettingsIni($game) {
         foreach ($sn in @($sections.Keys)) { if ($sn -ne $sec -and $sections[$sn].Contains($k)) { $sections[$sn].Remove($k) } }
         $sections[$sec][$k] = [string]$game[$k]
     }
-    foreach ($badKey in @('motion_blur_scale','motion_blur_limit')) { foreach ($sn in @($sections.Keys)) { if ($sections[$sn].Contains($badKey)) { $sections[$sn].Remove($badKey) } } }
+    foreach ($sn in @($sections.Keys)) { foreach ($ek in @($sections[$sn].Keys)) { if ($ek -in 'motion_blur_scale','motion_blur_limit' -or $ek -like 'neural_rendering*') { $sections[$sn].Remove($ek) } } }
     $sb = [Text.StringBuilder]::new()
     foreach ($sn in $sections.Keys) {
         if ($sections[$sn].Count -eq 0) { continue }
@@ -1341,10 +1176,6 @@ function Start-Game($s, $hw) {
     $env:LARP_GAME_DIR = $s.GameDir; $env:LARP_CACHE_DIR = $CacheDir; $env:LARP_DATA_DIR = $DataDir
     $env:LARP_FSR_PATH = Join-Path $Bin 'fsr'; $env:LARP_XESS_PATH = Join-Path $Bin 'xess'; $env:LARP_DLSS_PATH = Join-Path $Bin 'dlss'
     foreach ($k in $l.Env.Keys) { Set-Item "env:$k" ([string]$l.Env[$k]) }
-    if ($hw.Vendor -eq 'AMD' -and $hw.Dlss5Nr -and $hw.Dlss5Nr.Hip7Bin) {
-        $hb = [string]$hw.Dlss5Nr.Hip7Bin
-        if (($env:PATH -split ';') -notcontains $hb) { $env:PATH = "$hb;$env:PATH" }
-    }
 
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; $log = Join-Path $LogsDir "run-$stamp.log"
     @("version=$Version", "$($hw.Cpu) | $($hw.Cores)C/$($hw.Threads)T | $($hw.RamGB) GB RAM | $($hw.Gpu) ($($hw.Vendor)/$($hw.Gen)) $($hw.VramGB) GB", $l.SummaryEn, "command: $($l.Cmd -join ' ')") +
@@ -1877,7 +1708,7 @@ try {
                 <Button x:Name="BtnPageAction" Grid.Column="1" Content="" Style="{StaticResource VodkaBtn}" VerticalAlignment="Center" Visibility="Collapsed"/>
               </Grid>
 
-              <!-- ==================== PAGE 1: PLAY (FULL 16:9 UNCROPPED ARTWORK · ZERO NAV BAR · DLSS 5 OPTION) ==================== -->
+              <!-- ==================== PAGE 1: PLAY (FULL 16:9 UNCROPPED ARTWORK · ZERO NAV BAR) ==================== -->
               <ScrollViewer x:Name="ViewPlay" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,8,10">
 
@@ -2024,12 +1855,12 @@ try {
                     </Grid>
                   </Border>
 
-                  <!-- QUICK GRAPHICS, UPSCALING & DLSS 5 OPTION CARD -->
+                  <!-- QUICK GRAPHICS & UPSCALING CARD -->
                   <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,14">
                     <StackPanel>
                       <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                         <Border Width="3.5" Height="17" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="LblQuickCardTitle" Text="Graphics, Upscaling &amp; DLSS 5" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA"/>
+                        <TextBlock x:Name="LblQuickCardTitle" Text="Graphics &amp; Upscaling" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA"/>
                       </StackPanel>
 
                       <!-- ROW 1: CONSOLE PROFILE -->
@@ -2066,7 +1897,7 @@ try {
                       </Border>
 
                       <!-- ROW 3: FRAME GENERATION + FPS LIMIT -->
-                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,10">
+                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,10,0,2">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                           <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
@@ -2084,31 +1915,12 @@ try {
                         </Grid>
                       </Border>
 
-                      <!-- ROW 4: DLSS 5 FIRST-CLASS OPTION (AMD & NVIDIA + CLEAR F5 HOTKEY NOTE) -->
-                      <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,10,0,2">
-                        <Grid>
-                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                              <TextBlock x:Name="LblQuickDlss5" Text="DLSS 5 Neural Rendering" FontSize="12.8" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                              <Border Background="#2A2030" BorderBrush="#4CE84D7B" BorderThickness="1" CornerRadius="5" Padding="7,1.5" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="BadgeQuickDlss5Key" Text="F5 · AMD &amp; NVIDIA" FontSize="10.2" FontWeight="Bold" Foreground="#F39C52"/>
-                              </Border>
-                            </StackPanel>
-                            <TextBlock x:Name="HintQuickDlss5" Text="" FontSize="11" Foreground="#B4BBCB" Margin="0,3,0,0" TextWrapping="Wrap"/>
-                          </StackPanel>
-                          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <ComboBox x:Name="CbQuickDlss5"      Width="190" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="CbQuickDlss5Style" Width="174"/>
-                          </StackPanel>
-                        </Grid>
-                      </Border>
                     </StackPanel>
                   </Border>
                 </StackPanel>
               </ScrollViewer>
 
-              <!-- ==================== PAGE 2: SETTINGS (9 CLEAR CATEGORY CARDS WITH NAMED HEADERS ABOVE EACH!) ==================== -->
+              <!-- ==================== PAGE 2: SETTINGS (4 CLEAN SIMPLIFIED CARDS) ==================== -->
               <Grid x:Name="ViewSettings" Grid.Row="1" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
@@ -2116,7 +1928,7 @@ try {
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- CATEGORY FILTER PILLS (ALL + 5 FOCUSED GROUPS) + RESET OPTIMAL -->
+                <!-- CATEGORY FILTER PILLS (ALL + 4 SIMPLE GROUPS) + RESET OPTIMAL -->
                 <Grid Grid.Row="0">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -2125,31 +1937,28 @@ try {
                   <Border Grid.Column="0" HorizontalAlignment="Left" Background="#11131B" BorderBrush="#242836" BorderThickness="1" CornerRadius="10" Padding="4">
                     <StackPanel Orientation="Horizontal">
                       <Button x:Name="BtnSetAll"      Content="All"               Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
-                      <Button x:Name="BtnSetDisplay"  Content="Display"           Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
-                      <Button x:Name="BtnSetUpscale"  Content="Upscaling &amp; FG" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
-                      <Button x:Name="BtnSetQuality"  Content="Quality &amp; World" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
-                      <Button x:Name="BtnSetControls" Content="Arabic &amp; Input" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
-                      <Button x:Name="BtnSetEngine"   Content="Engine &amp; Advanced" Style="{StaticResource SegBtn}"/>
+                      <Button x:Name="BtnSetDisplay"  Content="Display &amp; FPS" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
+                      <Button x:Name="BtnSetQuality"  Content="Graphics"          Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
+                      <Button x:Name="BtnSetControls" Content="Language &amp; Input" Style="{StaticResource SegBtn}" Margin="0,0,2,0"/>
+                      <Button x:Name="BtnSetEngine"   Content="Advanced"          Style="{StaticResource SegBtn}"/>
                     </StackPanel>
                   </Border>
-                  <Button x:Name="BtnResetOptimal" Grid.Column="1" Content="Reset Optimal" Style="{StaticResource VodkaBtn}" Height="36"/>
+                  <Button x:Name="BtnResetOptimal" Grid.Column="1" Content="Reset Recommended" Style="{StaticResource VodkaBtn}" Height="36"/>
                 </Grid>
 
-                <!-- SCROLLABLE CATEGORIZED SETTINGS STACK -->
                 <ScrollViewer x:Name="SettingsScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto">
                   <StackPanel Margin="0,0,8,12">
 
-                    <!-- ===== GROUP 1: DISPLAY (2 NAMED CATEGORY BLOCKS) ===== -->
+                    <!-- ===== GROUP 1: DISPLAY & PERFORMANCE ===== -->
                     <StackPanel x:Name="GrpDisplay">
-                      <!-- CATEGORY 1 HEADER -->
                       <Grid Margin="2,2,2,8">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                           <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
-                          <TextBlock x:Name="CatTitleDisplay1" Text="Screen &amp; Output" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                          <TextBlock x:Name="CatSubDisplay1" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatTitleDisplay" Text="Display &amp; Performance" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubDisplay" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                         <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
-                          <TextBlock x:Name="CatCntDisplay1" Text="3" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
+                          <TextBlock x:Name="CatCntDisplay" Text="8" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
                       </Grid>
                       <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,18">
@@ -2172,72 +1981,7 @@ try {
                               <ComboBox x:Name="CbFrameRate" Grid.Column="1"/>
                             </Grid>
                           </Border>
-                        </StackPanel>
-                      </Border>
-
-                      <!-- CATEGORY 2 HEADER -->
-                      <Grid Margin="2,0,2,8">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
-                          <TextBlock x:Name="CatTitleDisplay2" Text="Sync, Pacing &amp; Overlay" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                          <TextBlock x:Name="CatSubDisplay2" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
-                          <TextBlock x:Name="CatCntDisplay2" Text="5" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
-                        </Border>
-                      </Grid>
-                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,20">
-                        <StackPanel>
-                          <Border Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblVSync" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescVSync" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkVSync" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
                           <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblTearing" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescTearing" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkAllowTearing" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblPacing" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescPacing" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkEvenPacing" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblOverlayRow" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescOverlayRow" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkOverlaySet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblHideBanner" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescHideBanner" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkHidePipelineBanner" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
-                        </StackPanel>
-                      </Border>
-                    </StackPanel>
-
-                    <!-- ===== GROUP 2: UPSCALING & FRAME GEN (2 NAMED CATEGORY BLOCKS) ===== -->
-                    <StackPanel x:Name="GrpUpscale">
-                      <!-- CATEGORY 3 HEADER -->
-                      <Grid Margin="2,0,2,8">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
-                          <TextBlock x:Name="CatTitleUpscale1" Text="Upscaling &amp; Frame Generation" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                          <TextBlock x:Name="CatSubUpscale1" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
-                          <TextBlock x:Name="CatCntUpscale1" Text="5" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
-                        </Border>
-                      </Grid>
-                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,18">
-                        <StackPanel>
-                          <Border Padding="0,12">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
                               <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblUp" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescUp" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
                               <ComboBox x:Name="CbUpscaler" Grid.Column="1"/>
@@ -2262,95 +2006,28 @@ try {
                             </Grid>
                           </Border>
                           <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblSharp" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescSharp" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbSharpening" Grid.Column="1"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0">
-                                <StackPanel Orientation="Horizontal">
-                                  <TextBlock x:Name="LblDlss5" FontSize="13" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                                  <Border Background="#2A2030" BorderBrush="#4CE84D7B" BorderThickness="1" CornerRadius="5" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock x:Name="BadgeSetDlss5Key" Text="F5 · AMD &amp; NVIDIA" FontSize="10" FontWeight="Bold" Foreground="#F39C52"/>
-                                  </Border>
-                                </StackPanel>
-                                <TextBlock x:Name="DescDlss5" FontSize="11.4" Foreground="#9EA7BC" Margin="0,3,0,0" TextWrapping="Wrap"/>
-                              </StackPanel>
-                              <ComboBox x:Name="CbDlss5" Grid.Column="1"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlss5Style" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlss5Style" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbDlss5Style" Grid.Column="1"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlss5Strength" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlss5Strength" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbDlss5Strength" Grid.Column="1"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlss5Mode" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlss5Mode" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbDlss5Mode" Grid.Column="1"/>
-                            </Grid>
-                          </Border>
-                        </StackPanel>
-                      </Border>
-
-                      <!-- CATEGORY 4 HEADER -->
-                      <Grid Margin="2,0,2,8">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
-                          <TextBlock x:Name="CatTitleUpscale2" Text="Advanced Models &amp; Bridges" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                          <TextBlock x:Name="CatSubUpscale2" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
-                          <TextBlock x:Name="CatCntUpscale2" Text="4" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
-                        </Border>
-                      </Grid>
-                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,20">
-                        <StackPanel>
-                          <Border Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlssPreset" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlssPreset" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbDlssPreset" Grid.Column="1"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlssgSm86" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlssgSm86" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbDlssgSm86" Grid.Column="1"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblOptiScaler" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescOptiScaler" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbOptiScaler" Grid.Column="1"/>
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblOverlayRow" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescOverlayRow" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkOverlaySet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
                             </Grid>
                           </Border>
                         </StackPanel>
                       </Border>
                     </StackPanel>
 
-                    <!-- ===== GROUP 3: QUALITY & WORLD (1 NAMED CATEGORY BLOCK) ===== -->
+                    <!-- ===== GROUP 2: GRAPHICS QUALITY ===== -->
                     <StackPanel x:Name="GrpQuality">
-                      <!-- CATEGORY 5 HEADER -->
                       <Grid Margin="2,0,2,8">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                           <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
-                          <TextBlock x:Name="CatTitleQuality" Text="Graphics &amp; World Quality" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatTitleQuality" Text="Graphics Quality" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
                           <TextBlock x:Name="CatSubQuality" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                         <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
-                          <TextBlock x:Name="CatCntQuality" Text="7" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
+                          <TextBlock x:Name="CatCntQuality" Text="6" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
                       </Grid>
-                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,20">
+                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,18">
                         <StackPanel>
                           <Border Padding="0,12">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
@@ -2372,8 +2049,8 @@ try {
                           </Border>
                           <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblTexStream" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescTexStream" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbTexStreaming" Grid.Column="1"/>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblSharp" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescSharp" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbSharpening" Grid.Column="1"/>
                             </Grid>
                           </Border>
                           <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
@@ -2388,27 +2065,20 @@ try {
                               <ComboBox x:Name="CbMotionBlur" Grid.Column="1"/>
                             </Grid>
                           </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblWeather" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescWeather" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkWeatherFix" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
                         </StackPanel>
                       </Border>
                     </StackPanel>
 
-                    <!-- ===== GROUP 4: ARABIC & CONTROLS (2 NAMED CATEGORY BLOCKS) ===== -->
+                    <!-- ===== GROUP 3: LANGUAGE & CONTROLS ===== -->
                     <StackPanel x:Name="GrpControls">
-                      <!-- CATEGORY 6 HEADER -->
                       <Grid Margin="2,0,2,8">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                           <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
-                          <TextBlock x:Name="CatTitleArabic" Text="Arabic Localization &amp; Language" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                          <TextBlock x:Name="CatSubArabic" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatTitleControls" Text="Language &amp; Controls" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubControls" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                         <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
-                          <TextBlock x:Name="CatCntArabic" Text="3" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
+                          <TextBlock x:Name="CatCntControls" Text="6" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
                       </Grid>
                       <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,18">
@@ -2431,23 +2101,7 @@ try {
                               <ComboBox x:Name="CbGameLocale" Grid.Column="1"/>
                             </Grid>
                           </Border>
-                        </StackPanel>
-                      </Border>
-
-                      <!-- CATEGORY 7 HEADER -->
-                      <Grid Margin="2,0,2,8">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
-                          <TextBlock x:Name="CatTitleInput" Text="Controls &amp; Fast Input" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                          <TextBlock x:Name="CatSubInput" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
-                          <TextBlock x:Name="CatCntInput" Text="4" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
-                        </Border>
-                      </Grid>
-                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,20">
-                        <StackPanel>
-                          <Border Padding="0,12">
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
                               <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblCtrl" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescCtrl" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
                               <ComboBox x:Name="CbControls" Grid.Column="1"/>
@@ -2461,12 +2115,6 @@ try {
                           </Border>
                           <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblRawMouse" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescRawMouse" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkRawMouseThread" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                               <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblSkipRow" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescSkipRow" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
                               <CheckBox x:Name="ChkSkipIntroSet" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
                             </Grid>
@@ -2475,74 +2123,21 @@ try {
                       </Border>
                     </StackPanel>
 
-                    <!-- ===== GROUP 5: ENGINE & ADVANCED (2 NAMED CATEGORY BLOCKS) ===== -->
+                    <!-- ===== GROUP 4: ADVANCED (OPTIONAL) ===== -->
                     <StackPanel x:Name="GrpEngine">
-                      <!-- CATEGORY 8 HEADER -->
                       <Grid Margin="2,0,2,8">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                           <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
-                          <TextBlock x:Name="CatTitleEngine1" Text="GPU &amp; Engine Optimizations" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                          <TextBlock x:Name="CatSubEngine1" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatTitleEngine" Text="Advanced" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="CatSubEngine" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                         <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
-                          <TextBlock x:Name="CatCntEngine1" Text="4" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
-                        </Border>
-                      </Grid>
-                      <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,18">
-                        <StackPanel>
-                          <Border Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblHeapHelpers" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescHeapHelpers" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkHeapPassHelpers" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblKeepSrv" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescKeepSrv" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkKeepSrvLayout" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblMeshGuard" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescMeshGuard" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkGuardMeshIndirect" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblEcoQos" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescEcoQos" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkDisableEcoQos" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
-                            </Grid>
-                          </Border>
-                        </StackPanel>
-                      </Border>
-
-                      <!-- CATEGORY 9 HEADER -->
-                      <Grid Margin="2,0,2,8">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                          <Border Width="3.5" Height="18" CornerRadius="2" Background="{StaticResource ViceSunsetVert}" Margin="0,0,10,0"/>
-                          <TextBlock x:Name="CatTitleEngine2" Text="CPU Threads, Cache &amp; Launch Flags" FontSize="14.5" FontWeight="Bold" Foreground="#F4F6FA" VerticalAlignment="Center"/>
-                          <TextBlock x:Name="CatSubEngine2" Text="" FontSize="11.5" Foreground="#7E879B" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <Border HorizontalAlignment="Right" Background="#1F2330" CornerRadius="6" Padding="8,2">
-                          <TextBlock x:Name="CatCntEngine2" Text="6" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
+                          <TextBlock x:Name="CatCntEngine" Text="4" FontSize="10.8" FontWeight="SemiBold" Foreground="#B4BBCB"/>
                         </Border>
                       </Grid>
                       <Border Background="#1B1E28" BorderBrush="#262A38" BorderThickness="1" CornerRadius="12" Padding="20,4" Margin="0,0,0,10">
                         <StackPanel>
                           <Border Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblSubrender" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescSubrender" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbSubrenderWorkers" Grid.Column="1"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblManifest" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescManifest" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <ComboBox x:Name="CbWarmManifest" Grid.Column="1"/>
-                            </Grid>
-                          </Border>
-                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
                               <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblPipelineHold" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescPipelineHold" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
                               <ComboBox x:Name="CbPipelineHold" Grid.Column="1"/>
@@ -2550,14 +2145,14 @@ try {
                           </Border>
                           <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblRebar" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescRebar" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkRebarLockFree" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblTearing" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescTearing" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <CheckBox x:Name="ChkAllowTearing" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
                             </Grid>
                           </Border>
                           <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
-                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblECore" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescECore" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
-                              <CheckBox x:Name="ChkECoreOffload" Grid.Column="1" Style="{StaticResource ToggleSwitch}"/>
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblOptiScaler" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescOptiScaler" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbOptiScaler" Grid.Column="1"/>
                             </Grid>
                           </Border>
                           <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
@@ -2952,8 +2547,6 @@ try {
             Populate-Combo (Ctrl 'CbQuickUpQ') $LocalizedChoiceSpecs['UpscaleQuality'] ([string]$s.UpscaleQuality) $isAr
             Populate-Combo (Ctrl 'CbQuickFg')  $LocalizedChoiceSpecs['FrameGen']       ([string]$s.FrameGen)       $isAr
             Populate-Combo (Ctrl 'CbQuickFps')        $LocalizedChoiceSpecs['FrameRate']  ([string]$s.FrameRate)  $isAr
-            Populate-Combo (Ctrl 'CbQuickDlss5')      $LocalizedChoiceSpecs['Dlss5']      ([string]$s.Dlss5)      $isAr
-            Populate-Combo (Ctrl 'CbQuickDlss5Style') $LocalizedChoiceSpecs['Dlss5Style'] ([string]$s.Dlss5Style) $isAr
 
             $cbCat = Ctrl 'CbModCat'; $oldCat = if ($cbCat.SelectedIndex -ge 0) { $cbCat.SelectedIndex } else { 0 }
             $cbCat.Items.Clear()
@@ -3013,7 +2606,6 @@ try {
         $script:ActiveSetFilter = $filter
         $groups = @(
             @('Display',  'GrpDisplay',  'BtnSetDisplay'),
-            @('Upscale',  'GrpUpscale',  'BtnSetUpscale'),
             @('Quality',  'GrpQuality',  'BtnSetQuality'),
             @('Controls', 'GrpControls', 'BtnSetControls'),
             @('Engine',   'GrpEngine',   'BtnSetEngine')
@@ -3159,39 +2751,20 @@ try {
             (Ctrl 'TxtRailSub').Text           = "$($hw.TierAr) · $($hw.RamGB) جيجابايت رام"
             (Ctrl 'LblGameFolder').Text        = 'مجلد اللعبة'
             (Ctrl 'BtnBrowse').Content         = 'اختر المجلد...'
-            (Ctrl 'LblQuickCardTitle').Text    = 'الرسوميات ورفع الدقة و DLSS 5'
+            (Ctrl 'LblQuickCardTitle').Text    = 'الرسوميات ورفع الدقة'
             (Ctrl 'BtnAllSettings').Content    = 'جميع الإعدادات ←'
             (Ctrl 'LblQuickPreset').Text       = 'النمط السريع'
             (Ctrl 'LblQuickConsole').Text      = 'ملف الكونسول'
             (Ctrl 'HintQuickConsole').Text     = 'سيريس إس يستهلك ذاكرة أقل وأسرع. سيريس إكس يعرض تفاصيل أعلى.'
             (Ctrl 'BtnConS').Content           = 'سيريس إس'
             (Ctrl 'BtnConX').Content           = 'سيريس إكس'
-            (Ctrl 'BtnPreset1').Content        = 'متوازن'
+            (Ctrl 'BtnPreset1').Content        = 'متوازن وسلس'
             (Ctrl 'BtnPresetPerf').Content     = 'أقصى أداء'
-            (Ctrl 'BtnPreset2').Content        = 'سلاسة مضاعفة'
+            (Ctrl 'BtnPreset2').Content        = 'أعلى جودة'
             (Ctrl 'BtnPresetCustom').Content   = 'مخصّص'
             (Ctrl 'LblQuickDisplay').Text      = 'الدقة ومحرك رفع الدقة'
             (Ctrl 'HintQuickDisplay').Text     = 'اختر دقة الشاشة وتقنية رفع الدقة المناسبة لبطاقتك.'
             (Ctrl 'LblQuickFg').Text           = 'توليد الإطارات وخيارات سريعة'
-            $stNrUi = Get-Dlss5NrStatus; $hw.Dlss5Nr = $stNrUi
-            (Ctrl 'LblQuickDlss5').Text        = 'التصيير العصبي DLSS 5'
-            if ($hw.Vendor -eq 'AMD') {
-                switch ($stNrUi.State) {
-                    'ready'           { $bTxt = 'F5 · AMD جاهز (حقيقي)'; $hTxt = 'محرك DLSS 5 الحقيقي (dlss5nr) مع AMD HIP SDK 7.x جاهزان. اضغط F5 داخل اللعبة لتعديل النمط والقوة مباشرة.' }
-                    'missing_hip'     { $bTxt = 'F5 · ينقص HIP SDK 7.x'; $hTxt = 'ملفات dlss5nr مثبّتة، لكن ينقص AMD HIP SDK 7.x (amdhip64_7.dll) على الجهاز — بدونه يعمل فلتر بديل خفيف فقط.' }
-                    'incomplete'      { $bTxt = 'F5 · ملفات ناقصة'; $hTxt = "مجلد dlss5nr ناقص ($($stNrUi.Missing)) — أعد استخراجه من تبويب المودات. بدونه يعمل فلتر بديل خفيف فقط." }
-                    default           { $bTxt = 'F5 · فلتر بديل (بدون dlss5nr)'; $hTxt = 'لتشغيل DLSS 5 الحقيقي على AMD: ضع حزمة dlss5nr في mods\tools\dlss5nr وثبّت AMD HIP SDK 7.x (انظر تبويب المودات). بدونه يعمل فلتر خفيف فقط.' }
-                }
-            } elseif ($hw.Vendor -eq 'NVIDIA') {
-                $bTxt = 'F5 · NVIDIA NGX'
-                $hTxt = 'يستخدم NVIDIA NGX / openNR على بطاقات RTX عند توفّر الملفات، وإلا يعمل فلتر بديل خفيف. اضغط F5 داخل اللعبة للتعديل.'
-            } else {
-                $bTxt = 'F5 · فلتر بديل خفيف'
-                $hTxt = 'لا يتوفر محرك DLSS 5 أصلي لهذه البطاقة — يعمل فلتر تحسين خفيف عبر F5 (ليس DLSS 5 الحقيقي).'
-            }
-            (Ctrl 'BadgeQuickDlss5Key').Text   = $bTxt
-            (Ctrl 'HintQuickDlss5').Text       = $hTxt
-            (Ctrl 'BadgeSetDlss5Key').Text     = $bTxt
             (Ctrl 'ChkArabicMod').Content      = 'تعريب اللعبة المدمج'
             (Ctrl 'ChkOverlay').Content        = 'عداد الإطارات'
             (Ctrl 'ChkSkipIntro').Content      = 'تخطي المقدمة'
@@ -3199,77 +2772,50 @@ try {
 
             # Settings Filter Pills
             (Ctrl 'BtnSetAll').Content         = 'الكل'
-            (Ctrl 'BtnSetDisplay').Content     = 'العرض'
-            (Ctrl 'BtnSetUpscale').Content     = 'رفع الدقة والإطارات'
-            (Ctrl 'BtnSetQuality').Content     = 'الجودة والعالم'
-            (Ctrl 'BtnSetControls').Content    = 'التعريب والتحكم'
-            (Ctrl 'BtnSetEngine').Content      = 'المحرك والمتقدم'
-            (Ctrl 'BtnResetOptimal').Content   = 'إعادة المثالي'
+            (Ctrl 'BtnSetDisplay').Content     = 'العرض والأداء'
+            (Ctrl 'BtnSetQuality').Content     = 'الرسوميات'
+            (Ctrl 'BtnSetControls').Content    = 'اللغة والتحكم'
+            (Ctrl 'BtnSetEngine').Content      = 'متقدم'
+            (Ctrl 'BtnResetOptimal').Content   = 'استعادة الموصى به'
 
-            # 9 Category Section Headers (Arabic — ZERO A-Z letters!)
-            (Ctrl 'CatTitleDisplay1').Text = 'الشاشة ودقة العرض';          (Ctrl 'CatSubDisplay1').Text = 'الدقة، نمط النافذة وسقف الإطارات';        (Ctrl 'CatCntDisplay1').Text = '3 خيارات'
-            (Ctrl 'CatTitleDisplay2').Text = 'التزامن والسلاسة والعداد';    (Ctrl 'CatSubDisplay2').Text = 'توقيت الإطارات ومنع التمزق والشريط';     (Ctrl 'CatCntDisplay2').Text = '5 خيارات'
-            (Ctrl 'CatTitleUpscale1').Text = 'رفع الدقة و DLSS 5 والإطارات';  (Ctrl 'CatSubUpscale1').Text = 'محرك الترقية ومضاعفة السلاسة و DLSS 5 (مفتاح F5)'; (Ctrl 'CatCntUpscale1').Text = '9 خيارات'
-            (Ctrl 'CatTitleUpscale2').Text = 'جسور ونماذج الترقية المتقدمة'; (Ctrl 'CatSubUpscale2').Text = 'خيارات اختيارية للجسور الخارجية';                  (Ctrl 'CatCntUpscale2').Text = '3 خيارات'
-            (Ctrl 'CatTitleQuality').Text  = 'جودة الرسوميات والعالم';      (Ctrl 'CatSubQuality').Text  = 'الإضاءة والخامات والمؤثرات والطقس';      (Ctrl 'CatCntQuality').Text  = '7 خيارات'
-            (Ctrl 'CatTitleArabic').Text   = 'التعريب ولغة اللعبة';         (Ctrl 'CatSubArabic').Text   = 'حزمة التعريب المدمجة واختيار الخط';       (Ctrl 'CatCntArabic').Text   = '3 خيارات'
-            (Ctrl 'CatTitleInput').Text    = 'التحكم والإدخال السريع';      (Ctrl 'CatSubInput').Text    = 'يد التحكم والماوس وتخطي المقدمة';         (Ctrl 'CatCntInput').Text    = '4 خيارات'
-            (Ctrl 'CatTitleEngine1').Text  = 'تسريع الرسوميات والأداء';     (Ctrl 'CatSubEngine1').Text  = 'تحسينات المعالجة ومنع التقطيع والخنق';    (Ctrl 'CatCntEngine1').Text  = '4 خيارات'
-            (Ctrl 'CatTitleEngine2').Text  = 'الخيوط والذاكرة والتشغيل';    (Ctrl 'CatSubEngine2').Text  = 'توزيع الأنوية والشيدرات والمتغيرات';      (Ctrl 'CatCntEngine2').Text  = '6 خيارات'
+            # 4 Category Headers (Pure Arabic)
+            (Ctrl 'CatTitleDisplay').Text  = 'العرض والأداء';        (Ctrl 'CatSubDisplay').Text  = 'الدقة، رفع الدقة، توليد الإطارات والعداد';      (Ctrl 'CatCntDisplay').Text  = '8 خيارات'
+            (Ctrl 'CatTitleQuality').Text  = 'جودة الرسوميات';       (Ctrl 'CatSubQuality').Text  = 'الإضاءة والخامات والحدة والمؤثرات';              (Ctrl 'CatCntQuality').Text  = '6 خيارات'
+            (Ctrl 'CatTitleControls').Text = 'اللغة والتحكم';        (Ctrl 'CatSubControls').Text = 'التعريب المدمج، الخط، يد التحكم والماوس';        (Ctrl 'CatCntControls').Text = '6 خيارات'
+            (Ctrl 'CatTitleEngine').Text   = 'إعدادات متقدمة';       (Ctrl 'CatSubEngine').Text   = 'تحسينات المحرك الآمنة تعمل تلقائياً بالخلفية';   (Ctrl 'CatCntEngine').Text   = '4 خيارات'
 
-            # Settings Labels + Plain 1-Line Arabic Descriptions (ZERO A-Z letters!)
-            (Ctrl 'LblRes').Text         = 'دقة العرض';                 (Ctrl 'DescRes').Text         = 'دقة الصورة النهائية على شاشتك. دقة 1080 أخف على بطاقات 8 جيجابايت.'
-            (Ctrl 'LblWin').Text         = 'نمط النافذة';               (Ctrl 'DescWin').Text         = 'ملء الشاشة بلا حدود يعطي تبديلاً سريعاً وسلاسة عالية.'
-            (Ctrl 'LblFps').Text         = 'حد الإطارات';               (Ctrl 'DescFps').Text         = 'مفتوحة لأعلى سلاسة، أو ثبّت رقماً لتخفيف حرارة البطاقة.'
-            (Ctrl 'LblVSync').Text       = 'المزامنة العمودية';         (Ctrl 'DescVSync').Text       = 'تمنع تقطّع الصورة الأفقي لكنها قد تضيف تأخيراً بسيطاً في التحكم.'
-            (Ctrl 'LblTearing').Text     = 'السماح بالتمزق الفوري';     (Ctrl 'DescTearing').Text     = 'يقلل تأخير الاستجابة للشاشات السريعة. أوقفه إذا ظهرت خطوط أفقية.'
-            (Ctrl 'LblPacing').Text      = 'تنظيم توقيت الإطارات';      (Ctrl 'DescPacing').Text      = 'يوزّع الإطارات بتوقيت متساوٍ لتقليل التقطيع اللحظي.'
-            (Ctrl 'LblOverlayRow').Text  = 'عداد الإطارات والأداء';     (Ctrl 'DescOverlayRow').Text  = 'يعرض الإطارات وزمن الإطار واستهلاك الذاكرة أثناء اللعب.'
-            (Ctrl 'LblHideBanner').Text  = 'إخفاء شريط الشيدرات';       (Ctrl 'DescHideBanner').Text  = 'يُخفي شريط التقدّم العلوي مع استمرار التحضير في الخلفية.'
+            # Labels & Plain 1-Line Arabic Descriptions
+            (Ctrl 'LblRes').Text           = 'دقة العرض';                 (Ctrl 'DescRes').Text           = 'دقة الصورة النهائية على شاشتك. دقة 1080 مثالية لأغلب البطاقات.'
+            (Ctrl 'LblWin').Text           = 'نمط النافذة';               (Ctrl 'DescWin').Text           = 'ملء الشاشة بلا حدود يعطي تبديلاً سريعاً وسلاسة عالية.'
+            (Ctrl 'LblFps').Text           = 'حد الإطارات';               (Ctrl 'DescFps').Text           = 'مفتوحة لأعلى سلاسة، أو ثبّت رقماً لتخفيف حرارة البطاقة.'
+            (Ctrl 'LblUp').Text            = 'محرك رفع الدقة';            (Ctrl 'DescUp').Text            = 'تلقائي يختار أفضل تقنية مدعومة لبطاقتك (الجيل الرابع الذكي أو بديله تلقائياً).'
+            (Ctrl 'LblUpQ').Text           = 'جودة رفع الدقة';            (Ctrl 'DescUpQ').Text           = 'جودة عالية (67%) تمنح أفضل توازن بين الوضوح العالي والإطارات.'
+            (Ctrl 'LblFg').Text            = 'توليد ومضاعفة الإطارات';    (Ctrl 'DescFg').Text            = 'يضاعف سلاسة الحركة بإنشاء إطارات وسيطة ناعمة بين الإطارات الحقيقية.'
+            (Ctrl 'LblLat').Text           = 'تقليل تأخير الاستجابة';     (Ctrl 'DescLat').Text           = 'تلقائي يفعّل تقليل التأخير الآمن والمناسب لنوع بطاقتك.'
+            (Ctrl 'LblOverlayRow').Text    = 'عداد الإطارات والأداء';     (Ctrl 'DescOverlayRow').Text    = 'يعرض الإطارات وزمن الإطار واستهلاك الذاكرة أثناء اللعب.'
 
-            (Ctrl 'LblUp').Text          = 'محرك رفع الدقة';            (Ctrl 'DescUp').Text          = 'تلقائي يختار التقنية الأفضل والأسرع لبطاقة الرسوميات لديك.'
-            (Ctrl 'LblUpQ').Text         = 'جودة رفع الدقة';            (Ctrl 'DescUpQ').Text         = 'متوازن يعطي أفضل توازن بين الوضوح العالي وزيادة الإطارات.'
-            (Ctrl 'LblFg').Text          = 'توليد ومضاعفة الإطارات';    (Ctrl 'DescFg').Text          = 'يضاعف سلاسة الحركة بإنشاء إطارات وسيطة ناعمة بين الإطارات الحقيقية.'
-            (Ctrl 'LblLat').Text         = 'تقليل تأخير الاستجابة';     (Ctrl 'DescLat').Text         = 'تلقائي يفعّل تقليل التأخير الآمن والمناسب لنوع بطاقتك.'
-            (Ctrl 'LblSharp').Text       = 'حدة ووضوح الصورة';          (Ctrl 'DescSharp').Text       = 'يعزّز تفاصيل الخامات والحواف بعد رفع الدقة.'
-            (Ctrl 'LblDlssPreset').Text  = 'نموذج ترقية إنفيديا';       (Ctrl 'DescDlssPreset').Text  = 'يحدّد نموذج الذكاء الاصطناعي لبطاقات إنفيديا. اتركه تلقائياً إن لم تكن متأكداً.'
-            (Ctrl 'LblDlss5').Text         = 'التصيير العصبي DLSS 5';    (Ctrl 'DescDlss5').Text         = 'يستخدم NGX على بطاقات RTX، أو مكتبة dlss5nr_runtime.dll مع HIP SDK 7.x على AMD؛ وعند غيابهما يعمل فلتر بديل خفيف فقط. (مفتاح F5)'
-            (Ctrl 'LblDlss5Style').Text    = 'نمط DLSS 5 البصري';       (Ctrl 'DescDlss5Style').Text    = 'اختر طابع الصورة (واقعي، سينمائي، طبيعي أو حيوي) — قابل للتعديل الفوري عبر F5.'
-            (Ctrl 'LblDlss5Strength').Text = 'قوة تأثير DLSS 5';        (Ctrl 'DescDlss5Strength').Text = 'يحدّد شدة التحسين البصري وتفاصيل الخامات — قابل للتعديل الفوري داخل اللعبة عبر F5.'
-            (Ctrl 'LblDlss5Mode').Text     = 'وضع تشغيل AMD dlss5nr';   (Ctrl 'DescDlss5Mode').Text     = 'غير متزامن يحافظ على سلاسة الإطارات (موصى به لبطاقات RDNA2/RX 6700 XT)؛ متزامن يعالج كل إطار مباشرةً لكنه أثقل.'
-            (Ctrl 'LblDlssgSm86').Text   = 'مضاعفة إطارات الجيل 20 و30'; (Ctrl 'DescDlssgSm86').Text   = 'جسر اختياري لتشغيل مضاعفة الإطارات على بطاقات إنفيديا الأقدم.'
-            (Ctrl 'LblOptiScaler').Text  = 'جسر ترقية وتوليد الإطارات'; (Ctrl 'DescOptiScaler').Text  = 'يحمّل أداة الجسر تلقائياً من مجلد الأدوات قبل بدء الرسوميات.'
+            (Ctrl 'LblCon').Text           = 'ملف الكونسول';              (Ctrl 'DescCon').Text           = 'سيريس إس موصى به لمعظم البطاقات؛ سيريس إكس لبطاقات 16 جيجابايت فأعلى.'
+            (Ctrl 'LblRt').Text            = 'جودة تتبع الأشعة والظلال';  (Ctrl 'DescRt').Text            = 'تتبع الأشعة الكامل يحافظ على أفضل ظلال وإضاءة بدون تشويش.'
+            (Ctrl 'LblTex').Text           = 'دقة الخامات';               (Ctrl 'DescTex').Text           = 'كاملة لبطاقات 12 جيجابايت فأكثر؛ متوسطة لبطاقات 8 جيجابايت.'
+            (Ctrl 'LblSharp').Text         = 'حدة ووضوح الصورة';          (Ctrl 'DescSharp').Text         = 'يعزّز تفاصيل الخامات والحواف بعد رفع الدقة (0.4 موصى به).'
+            (Ctrl 'LblDof').Text           = 'عزل الخلفية البصري';        (Ctrl 'DescDof').Text           = 'إيقافه يجعل المشهد البعيد أوضح ويوفر عدة إطارات إضافية.'
+            (Ctrl 'LblBlur').Text          = 'ضبابية الحركة';             (Ctrl 'DescBlur').Text          = 'إيقافها يمنح وضوحاً أعلى عند تحريك الكاميرا بسرعة.'
 
-            (Ctrl 'LblCon').Text         = 'ملف الكونسول';              (Ctrl 'DescCon').Text         = 'سيريس إس موصى به لمعظم البطاقات؛ سيريس إكس لبطاقات 16 جيجابايت فأعلى.'
-            (Ctrl 'LblRt').Text          = 'جودة تتبع الأشعة والظلال';  (Ctrl 'DescRt').Text          = 'تتبع الأشعة الذكي يحافظ على الإضاءة والانعكاسات مع رفع الإطارات.'
-            (Ctrl 'LblTex').Text         = 'دقة الخامات';               (Ctrl 'DescTex').Text         = 'كاملة لبطاقات 12 جيجابايت فأكثر؛ متوسطة لبطاقات 8 جيجابايت.'
-            (Ctrl 'LblTexStream').Text   = 'جودة تدفّق الخامات';        (Ctrl 'DescTexStream').Text   = 'خفيف يقلّل استهلاك ذاكرة البطاقة أثناء القيادة السريعة.'
-            (Ctrl 'LblDof').Text         = 'عزل الخلفية البصري';        (Ctrl 'DescDof').Text         = 'إيقافه يجعل المشهد البعيد أوضح ويوفر عدة إطارات إضافية.'
-            (Ctrl 'LblBlur').Text        = 'ضبابية الحركة';             (Ctrl 'DescBlur').Text        = 'إيقافها يمنح وضوحاً أعلى عند تحريك الكاميرا بسرعة.'
-            (Ctrl 'LblWeather').Text     = 'إصلاح الطقس الديناميكي';    (Ctrl 'DescWeather').Text     = 'فعّله فقط إذا لاحظت توقّف تغيّر الطقس داخل العالم المفتوح.'
+            (Ctrl 'LblArModRow').Text      = 'تعريب اللعبة المدمج';       (Ctrl 'DescArModRow').Text      = 'يعرّب النصوص والحوارات فورياً بدون تعديل أي ملف من ملفات اللعبة.'
+            (Ctrl 'LblArFont').Text        = 'خط التعريب داخل اللعبة';    (Ctrl 'DescArFont').Text        = 'اختر شكل الخط العربي المفضّل للعرض داخل القوائم والترجمة.'
+            (Ctrl 'LblLoc').Text           = 'لغة اللعبة الأصلية';        (Ctrl 'DescLoc').Text           = 'اللغة الأساسية للعبة عند إيقاف حزمة التعريب.'
+            (Ctrl 'LblCtrl').Text          = 'طريقة التحكم';              (Ctrl 'DescCtrl').Text          = 'تلقائي يدعم الماوس والكيبورد ويد التحكم معاً بسلاسة.'
+            (Ctrl 'LblPrm').Text           = 'أيقونات الأزرار';           (Ctrl 'DescPrm').Text           = 'تحديد شكل أيقونات الأزرار الظاهرة على الشاشة.'
+            (Ctrl 'LblSkipRow').Text       = 'تخطي فيديوهات البداية';     (Ctrl 'DescSkipRow').Text       = 'ينقلك مباشرة إلى القائمة الرئيسية لتسريع الدخول.'
 
-            (Ctrl 'LblArModRow').Text    = 'تعريب اللعبة المدمج';       (Ctrl 'DescArModRow').Text    = 'يعرّب النصوص والحوارات فورياً بدون تعديل أي ملف من ملفات اللعبة.'
-            (Ctrl 'LblArFont').Text      = 'خط التعريب داخل اللعبة';    (Ctrl 'DescArFont').Text      = 'اختر شكل الخط العربي المفضّل للعرض داخل القوائم والترجمة.'
-            (Ctrl 'LblLoc').Text         = 'لغة اللعبة الأصلية';        (Ctrl 'DescLoc').Text         = 'اللغة الأساسية للعبة عند إيقاف حزمة التعريب.'
-            (Ctrl 'LblCtrl').Text        = 'طريقة التحكم';              (Ctrl 'DescCtrl').Text        = 'تلقائي يدعم الماوس والكيبورد ويد التحكم معاً بسلاسة.'
-            (Ctrl 'LblPrm').Text         = 'أيقونات الأزرار';           (Ctrl 'DescPrm').Text         = 'تحديد شكل أيقونات الأزرار الظاهرة على الشاشة.'
-            (Ctrl 'LblRawMouse').Text    = 'خيط قراءة الماوس السريع';   (Ctrl 'DescRawMouse').Text    = 'يقرأ حركة الماوس بخيط مستقل لمنع التهنيج اللحظي عند الدوران السريع.'
-            (Ctrl 'LblSkipRow').Text     = 'تخطي فيديوهات البداية';     (Ctrl 'DescSkipRow').Text     = 'ينقلك مباشرة إلى القائمة الرئيسية لتسريع الدخول.'
-
-            (Ctrl 'LblHeapHelpers').Text = 'مسرّع القتال المتوازي';     (Ctrl 'DescHeapHelpers').Text = 'يبني عروض الذاكرة على عدة أنوية لإزالة التقطيع اللحظي عند سحب السلاح.'
-            (Ctrl 'LblKeepSrv').Text     = 'الحفاظ على ضغط ذاكرة الرسوميات'; (Ctrl 'DescKeepSrv').Text = 'خيار تجريبي يحافظ على ضغط الذاكرة في بطاقات إيه إم دي الحديثة.'
-            (Ctrl 'LblMeshGuard').Text   = 'حماية الشبكات ثلاثية الأبعاد'; (Ctrl 'DescMeshGuard').Text = 'فعّله فقط إذا واجهت تجمّداً مفاجئاً على بطاقات الفئة العليا.'
-            (Ctrl 'LblEcoQos').Text      = 'منع خنق طاقة المعالج';      (Ctrl 'DescEcoQos').Text      = 'يمنع ويندوز 11 من خفض سرعة خيوط اللعبة والصوت تلقائياً.'
-            (Ctrl 'LblSubrender').Text   = 'خيوط تصيير المشهد';         (Ctrl 'DescSubrender').Text   = 'عدد الخيوط التي تجهّز المشهد. تلقائي يضبط العدد الأنسب لمعالجك.'
-            (Ctrl 'LblManifest').Text    = 'فهرس الشيدرات السريع';      (Ctrl 'DescManifest').Text    = 'يتخطّى إعادة فحص الشيدرات المحفوظة لتسريع التشغيل بدرجة كبيرة.'
-            (Ctrl 'LblPipelineHold').Text = 'تجميع الشيدرات قبل الدخول'; (Ctrl 'DescPipelineHold').Text = 'يُنهي جميع الشيدرات في القائمة قبل بدء اللعب لمنع طابور الانتظار والتقطيع.'
-            (Ctrl 'LblRebar').Text       = 'كتابة سريعة مباشرة للذاكرة'; (Ctrl 'DescRebar').Text      = 'يقلل تأخير نقل البيانات إلى ذاكرة البطاقة بدون أقفال متكررة.'
-            (Ctrl 'LblECore').Text       = 'توزيع مهام الخلفية للأنوية'; (Ctrl 'DescECore').Text      = 'ينقل المهام الثانوية للأنوية الموفّرة في المعالجات الهجينة.'
-            (Ctrl 'LblExtra').Text       = 'متغيرات متقدمة إضافية';     (Ctrl 'DescExtra').Text       = 'للمستخدمين المتقدمين فقط: متغيرات بيئة مفصولة بفاصلة منقوطة.'
+            (Ctrl 'LblPipelineHold').Text  = 'تجميع الشيدرات قبل الدخول'; (Ctrl 'DescPipelineHold').Text  = 'كامل يُنهي جميع الشيدرات قبل اللعب لمنع التقطيع؛ سريع يدخلك فوراً.'
+            (Ctrl 'LblTearing').Text       = 'السماح بالتمزق الفوري';     (Ctrl 'DescTearing').Text       = 'يقلل تأخير الاستجابة للشاشات السريعة. أوقفه إذا ظهرت خطوط أفقية.'
+            (Ctrl 'LblOptiScaler').Text    = 'جسر الترقية الخارجي';       (Ctrl 'DescOptiScaler').Text    = 'اختياري: يحمّل أداة الجسر من مجلد الأدوات قبل بدء الرسوميات.'
+            (Ctrl 'LblExtra').Text         = 'متغيرات متقدمة إضافية';     (Ctrl 'DescExtra').Text         = 'للمستخدمين المتقدمين فقط: متغيرات بيئة مفصولة بفاصلة منقوطة.'
 
             # Mods & System
             (Ctrl 'ChkEnableMods').Content  = 'تفعيل المودات عند التشغيل'
-            (Ctrl 'TxtModGuide').Text       = 'كل مود يعمل بمفتاح تفعيله الأصلي كما صمّمه مطوّره دون أي تعديل على ملفاته — واضغط F12 داخل اللعبة لإدارة المودات (و F5 لإعدادات DLSS 5).'
+            (Ctrl 'TxtModGuide').Text       = 'كل مود يعمل بمفتاح تفعيله الأصلي كما صمّمه مطوّره دون أي تعديل على ملفاته — واضغط المفتاح الثاني عشر العلوي داخل اللعبة لإدارة المودات.'
             (Ctrl 'BtnAddLocalMod').Content = '+ إضافة مود من جهازك'
             (Ctrl 'BtnOpenModsDir').Content = 'فتح مجلد المودات'
             (Ctrl 'LblCatalogMods').Text    = "الدليل ($catCnt)"
@@ -3310,114 +2856,67 @@ try {
             (Ctrl 'TxtRailSub').Text           = "$($hw.VramGB) GB · $($hw.TierEn)"
             (Ctrl 'LblGameFolder').Text        = 'Game Folder'
             (Ctrl 'BtnBrowse').Content         = 'Select Folder...'
-            (Ctrl 'LblQuickCardTitle').Text    = 'Graphics, Upscaling & DLSS 5'
+            (Ctrl 'LblQuickCardTitle').Text    = 'Graphics & Upscaling'
             (Ctrl 'BtnAllSettings').Content    = 'All settings →'
             (Ctrl 'LblQuickPreset').Text       = 'Preset'
             (Ctrl 'LblQuickConsole').Text      = 'Console profile'
             (Ctrl 'HintQuickConsole').Text     = 'Series S uses less video memory. Series X shows more detail.'
             (Ctrl 'BtnConS').Content           = 'Series S'
             (Ctrl 'BtnConX').Content           = 'Series X'
-            (Ctrl 'BtnPreset1').Content        = 'Balanced'
+            (Ctrl 'BtnPreset1').Content        = 'Smooth & Sharp'
             (Ctrl 'BtnPresetPerf').Content     = 'Performance'
-            (Ctrl 'BtnPreset2').Content        = 'Ultra Smooth 2x'
+            (Ctrl 'BtnPreset2').Content        = 'High Quality'
             (Ctrl 'BtnPresetCustom').Content   = 'Custom'
             (Ctrl 'LblQuickDisplay').Text      = 'Resolution & Upscaler'
             (Ctrl 'HintQuickDisplay').Text     = 'Output resolution, upscaling engine, and internal quality mode.'
             (Ctrl 'LblQuickFg').Text           = 'Frame generation & quick options'
-            $stNrUi = Get-Dlss5NrStatus; $hw.Dlss5Nr = $stNrUi
-            (Ctrl 'LblQuickDlss5').Text        = 'DLSS 5 Neural Rendering'
-            if ($hw.Vendor -eq 'AMD') {
-                switch ($stNrUi.State) {
-                    'ready'           { $bTxt = 'F5 · AMD Ready (dlss5nr)'; $hTxt = 'Real DLSS 5 (dlss5nr) + AMD HIP SDK 7.x are ready. Press F5 in-game to tune style & strength live.' }
-                    'missing_hip'     { $bTxt = 'F5 · Need HIP SDK 7.x'; $hTxt = 'dlss5nr runtime found, but AMD HIP SDK 7.x (amdhip64_7.dll) is missing — without it only a lightweight shader fallback runs.' }
-                    'incomplete'      { $bTxt = 'F5 · Incomplete Runtime'; $hTxt = "dlss5nr folder is missing $($stNrUi.Missing) — re-extract from the Mods tab. Otherwise only a shader fallback runs." }
-                    default           { $bTxt = 'F5 · Fallback (No dlss5nr)'; $hTxt = 'For real DLSS 5 on AMD: place dlss5nr in mods\tools\dlss5nr and install AMD HIP SDK 7.x (see Mods tab). Otherwise shader fallback runs.' }
-                }
-            } elseif ($hw.Vendor -eq 'NVIDIA') {
-                $bTxt = 'F5 · NVIDIA NGX'
-                $hTxt = 'Uses NVIDIA NGX / openNR on RTX when installed, otherwise a lightweight shader fallback. Press F5 in-game to tune live.'
-            } else {
-                $bTxt = 'F5 · Shader Fallback'
-                $hTxt = 'No native DLSS 5 runtime on this GPU — runs a lightweight bilateral shader filter via F5 (not real DLSS 5).'
-            }
-            (Ctrl 'BadgeQuickDlss5Key').Text   = $bTxt
-            (Ctrl 'HintQuickDlss5').Text       = $hTxt
-            (Ctrl 'BadgeSetDlss5Key').Text     = $bTxt
             (Ctrl 'ChkArabicMod').Content      = 'Arabic Localization'
             (Ctrl 'ChkOverlay').Content        = 'FPS Counter'
             (Ctrl 'ChkSkipIntro').Content      = 'Skip Intro'
             (Ctrl 'BtnKeys').Content           = 'Hotkeys'
 
             (Ctrl 'BtnSetAll').Content         = 'All'
-            (Ctrl 'BtnSetDisplay').Content     = 'Display'
-            (Ctrl 'BtnSetUpscale').Content     = 'Upscaling & FG'
-            (Ctrl 'BtnSetQuality').Content     = 'Quality & World'
-            (Ctrl 'BtnSetControls').Content    = 'Arabic & Input'
-            (Ctrl 'BtnSetEngine').Content      = 'Engine & Advanced'
-            (Ctrl 'BtnResetOptimal').Content   = 'Reset Optimal'
+            (Ctrl 'BtnSetDisplay').Content     = 'Display & FPS'
+            (Ctrl 'BtnSetQuality').Content     = 'Graphics'
+            (Ctrl 'BtnSetControls').Content    = 'Language & Input'
+            (Ctrl 'BtnSetEngine').Content      = 'Advanced'
+            (Ctrl 'BtnResetOptimal').Content   = 'Reset Recommended'
 
-            # 9 Category Section Headers (English)
-            (Ctrl 'CatTitleDisplay1').Text = 'Screen & Output';                (Ctrl 'CatSubDisplay1').Text = 'Resolution, window mode & framerate limit';  (Ctrl 'CatCntDisplay1').Text = '3 options'
-            (Ctrl 'CatTitleDisplay2').Text = 'Sync, Pacing & Overlay';         (Ctrl 'CatSubDisplay2').Text = 'VSync, frame pacing & performance HUD';       (Ctrl 'CatCntDisplay2').Text = '5 options'
-            (Ctrl 'CatTitleUpscale1').Text = 'Upscaling, Frame Gen & DLSS 5';  (Ctrl 'CatSubUpscale1').Text = 'FSR / DLSS / XeSS, Frame Gen & DLSS 5 (F5)'; (Ctrl 'CatCntUpscale1').Text = '9 options'
-            (Ctrl 'CatTitleUpscale2').Text = 'Optional External Bridges';      (Ctrl 'CatSubUpscale2').Text = 'DLSS preset, dlssg_for_sm86 & OptiScaler';   (Ctrl 'CatCntUpscale2').Text = '3 options'
-            (Ctrl 'CatTitleQuality').Text  = 'Graphics & World Quality';       (Ctrl 'CatSubQuality').Text  = 'Console profile, RT, textures & effects';     (Ctrl 'CatCntQuality').Text  = '7 options'
-            (Ctrl 'CatTitleArabic').Text   = 'Arabic Localization & Language'; (Ctrl 'CatSubArabic').Text   = 'Built-in Arabic translation & font atlas';    (Ctrl 'CatCntArabic').Text   = '3 options'
-            (Ctrl 'CatTitleInput').Text    = 'Controls & Fast Input';          (Ctrl 'CatSubInput').Text    = 'Gamepad, prompts, raw mouse & intro skip';    (Ctrl 'CatCntInput').Text    = '4 options'
-            (Ctrl 'CatTitleEngine1').Text  = 'GPU & Engine Optimizations';     (Ctrl 'CatSubEngine1').Text  = 'Parallel helpers, barriers & Win11 EcoQoS';   (Ctrl 'CatCntEngine1').Text  = '4 options'
-            (Ctrl 'CatTitleEngine2').Text  = 'CPU Threads, Cache & Flags';     (Ctrl 'CatSubEngine2').Text  = 'Worker threads, warm manifest & overrides';   (Ctrl 'CatCntEngine2').Text  = '6 options'
+            (Ctrl 'CatTitleDisplay').Text  = 'Display & Performance'; (Ctrl 'CatSubDisplay').Text  = 'Resolution, upscaling, frame gen & overlay';         (Ctrl 'CatCntDisplay').Text  = '8 options'
+            (Ctrl 'CatTitleQuality').Text  = 'Graphics Quality';      (Ctrl 'CatSubQuality').Text  = 'Console profile, RT, textures & effects';             (Ctrl 'CatCntQuality').Text  = '6 options'
+            (Ctrl 'CatTitleControls').Text = 'Language & Controls';   (Ctrl 'CatSubControls').Text = 'Arabic pack, font, gamepad & keyboard';               (Ctrl 'CatCntControls').Text = '6 options'
+            (Ctrl 'CatTitleEngine').Text   = 'Advanced';              (Ctrl 'CatSubEngine').Text   = 'Safe engine optimizations run automatically';          (Ctrl 'CatCntEngine').Text   = '4 options'
 
-            (Ctrl 'LblRes').Text         = 'Resolution';                (Ctrl 'DescRes').Text         = 'Final output resolution. 1080p is recommended for 8 GB GPUs.'
-            (Ctrl 'LblWin').Text         = 'Window Mode';               (Ctrl 'DescWin').Text         = 'Borderless fullscreen gives fast Alt-Tab and smooth presentation.'
-            (Ctrl 'LblFps').Text         = 'FPS Limit';                 (Ctrl 'DescFps').Text         = 'Uncapped for max framerate, or cap to reduce GPU heat and fan noise.'
-            (Ctrl 'LblVSync').Text       = 'VSync';                     (Ctrl 'DescVSync').Text       = 'Prevents horizontal screen tearing, but can add slight input latency.'
-            (Ctrl 'LblTearing').Text     = 'Allow Tearing';             (Ctrl 'DescTearing').Text     = 'Lowers display latency on VRR/high-Hz monitors. Turn off if you see tearing.'
-            (Ctrl 'LblPacing').Text      = 'Even Frame Pacing';         (Ctrl 'DescPacing').Text      = 'Spaces frames evenly to eliminate micro-stutter and uneven frame times.'
-            (Ctrl 'LblOverlayRow').Text  = 'Performance Overlay';       (Ctrl 'DescOverlayRow').Text  = 'Shows live FPS, frame time, and VRAM usage (toggle anytime with F3).'
-            (Ctrl 'LblHideBanner').Text  = 'Hide Shader Progress Bar';  (Ctrl 'DescHideBanner').Text  = 'Hides the top shader compile progress bar while compilation continues.'
+            (Ctrl 'LblRes').Text           = 'Resolution';                (Ctrl 'DescRes').Text           = 'Final output resolution. 1080p is recommended for mid-range and 8–12 GB GPUs.'
+            (Ctrl 'LblWin').Text           = 'Window Mode';               (Ctrl 'DescWin').Text           = 'Borderless fullscreen gives fast Alt-Tab and smooth presentation.'
+            (Ctrl 'LblFps').Text           = 'FPS Limit';                 (Ctrl 'DescFps').Text           = 'Uncapped for max framerate, or cap to reduce GPU heat and fan noise.'
+            (Ctrl 'LblUp').Text            = 'Upscaler Engine';           (Ctrl 'DescUp').Text            = 'Auto picks the best native upscaler (FSR 4 on AMD RDNA2/3/4 10 GB+ with automatic FSR 3.1 fallback, DLSS on NVIDIA).'
+            (Ctrl 'LblUpQ').Text           = 'Upscale Quality';           (Ctrl 'DescUpQ').Text           = 'Quality (67%) gives the cleanest balance of sharpness and FPS.'
+            (Ctrl 'LblFg').Text            = 'Frame Generation';          (Ctrl 'DescFg').Text            = 'Generates smooth intermediate frames (FSR 2x Async, DLSS FG/MFG, XeSS FG).'
+            (Ctrl 'LblLat').Text           = 'Low Latency';               (Ctrl 'DescLat').Text           = 'Auto enables safe GPU latency reduction (Anti-Lag 2 or NVIDIA Reflex).'
+            (Ctrl 'LblOverlayRow').Text    = 'Performance Overlay';       (Ctrl 'DescOverlayRow').Text    = 'Shows live FPS, frame time, and VRAM usage (toggle anytime with F3).'
 
-            (Ctrl 'LblUp').Text          = 'Upscaler Engine';           (Ctrl 'DescUp').Text          = 'Auto selects the fastest native upscaler supported by your GPU.'
-            (Ctrl 'LblUpQ').Text         = 'Upscale Quality';           (Ctrl 'DescUpQ').Text         = 'Balanced gives the best mix of sharp visuals and real FPS gains.'
-            (Ctrl 'LblFg').Text          = 'Frame Generation';          (Ctrl 'DescFg').Text          = 'Generates smooth intermediate frames (FSR 2x Async, DLSS FG/MFG, XeSS FG).'
-            (Ctrl 'LblLat').Text         = 'Low Latency';               (Ctrl 'DescLat').Text         = 'Auto enables safe GPU latency reduction (Anti-Lag 2 or NVIDIA Reflex).'
-            (Ctrl 'LblSharp').Text       = 'Image Sharpening';          (Ctrl 'DescSharp').Text       = 'Sharpens fine texture edges after upscaling.'
-            (Ctrl 'LblDlssPreset').Text  = 'DLSS Model Preset';         (Ctrl 'DescDlssPreset').Text  = 'Selects NVIDIA DLSS neural model (K is lighter on older RTX 20/30 cards).'
-            (Ctrl 'LblDlss5').Text         = 'DLSS 5 Neural Rendering';   (Ctrl 'DescDlss5').Text         = 'Uses NVIDIA NGX/openNR on RTX, optional local dlss5nr_runtime.dll + HIP SDK 7.x on AMD, or a lightweight shader fallback (honestly labeled) when absent. Press F5 in-game.'
-            (Ctrl 'LblDlss5Style').Text    = 'DLSS 5 Style Preset';       (Ctrl 'DescDlss5Style').Text    = 'Visual tone profile (Natural, Photoreal, Cinematic, or Vivid) — editable live via F5.'
-            (Ctrl 'LblDlss5Strength').Text = 'DLSS 5 Strength';           (Ctrl 'DescDlss5Strength').Text = 'Overall neural enhancement strength (25%–150%) — editable live in-game via F5.'
-            (Ctrl 'LblDlss5Mode').Text     = 'AMD dlss5nr Mode';          (Ctrl 'DescDlss5Mode').Text     = 'Async keeps gameplay FPS responsive via motion reprojection (recommended on RDNA2 / RX 6700 XT); Linear runs every frame synchronously.'
-            (Ctrl 'LblDlssgSm86').Text   = 'dlssg_for_sm86 (RTX 20/30)';(Ctrl 'DescDlssgSm86').Text   = 'Optional pre-D3D12 bridge enabling DLSS Frame Gen on RTX 20/30 GPUs.'
-            (Ctrl 'LblOptiScaler').Text  = 'OptiScaler Bridge';         (Ctrl 'DescOptiScaler').Text  = 'Loads OptiScaler automatically before D3D12 init from mods\\tools\\optiscaler.'
+            (Ctrl 'LblCon').Text           = 'Console Profile';           (Ctrl 'DescCon').Text           = 'Series S is recommended for 16 GB RAM / 8–12 GB VRAM; Series X for 32 GB RAM / 16 GB+ VRAM.'
+            (Ctrl 'LblRt').Text            = 'RT & Shadow Quality';       (Ctrl 'DescRt').Text            = 'Full RT keeps native dynamic shadows and clean shading without VRS artifacts.'
+            (Ctrl 'LblTex').Text           = 'Texture Detail';            (Ctrl 'DescTex').Text           = 'Full for 12 GB+ VRAM GPUs; Medium for 8–10 GB cards.'
+            (Ctrl 'LblSharp').Text         = 'Image Sharpening';          (Ctrl 'DescSharp').Text         = 'Sharpens fine texture edges after upscaling (0.4 recommended).'
+            (Ctrl 'LblDof').Text           = 'Depth of Field';            (Ctrl 'DescDof').Text           = 'Turning DoF off makes distant scenes crisper and saves GPU frame time.'
+            (Ctrl 'LblBlur').Text          = 'Motion Blur';               (Ctrl 'DescBlur').Text          = 'Turning motion blur off keeps camera pans razor-sharp.'
 
-            (Ctrl 'LblCon').Text         = 'Console Profile';           (Ctrl 'DescCon').Text         = 'Series S saves VRAM and boosts FPS; Series X increases world detail.'
-            (Ctrl 'LblRt').Text          = 'RT & VRS Profile';          (Ctrl 'DescRt').Text          = 'Smart RT + VRS keeps reflections and lighting while trimming heavy shadows.'
-            (Ctrl 'LblTex').Text         = 'Texture Detail';            (Ctrl 'DescTex').Text         = 'Full for 12 GB+ VRAM GPUs; Medium for 8–10 GB cards.'
-            (Ctrl 'LblTexStream').Text   = 'Texture Streaming Quality'; (Ctrl 'DescTexStream').Text   = 'Low reduces VRAM spikes while driving fast through dense areas.'
-            (Ctrl 'LblDof').Text         = 'Depth of Field';            (Ctrl 'DescDof').Text         = 'Turning DoF off makes distant scenes crisper and saves GPU frame time.'
-            (Ctrl 'LblBlur').Text        = 'Motion Blur';               (Ctrl 'DescBlur').Text        = 'Turning motion blur off keeps camera pans razor-sharp.'
-            (Ctrl 'LblWeather').Text     = 'Dynamic Weather Fix';       (Ctrl 'DescWeather').Text     = 'Enable if dynamic weather transitions stop advancing in free roam.'
+            (Ctrl 'LblArModRow').Text      = 'Built-in Arabic Pack';      (Ctrl 'DescArModRow').Text      = 'Translates 569K in-game strings via non-destructive runtime hook.'
+            (Ctrl 'LblArFont').Text        = 'Arabic Font Atlas';         (Ctrl 'DescArFont').Text        = 'Choose which Arabic typeface renders inside menus and subtitles.'
+            (Ctrl 'LblLoc').Text           = 'Original Game Locale';      (Ctrl 'DescLoc').Text           = 'Default game language used when Arabic hook is disabled.'
+            (Ctrl 'LblCtrl').Text          = 'Input Controls';            (Ctrl 'DescCtrl').Text          = 'Auto supports Mouse & Keyboard and Gamepads seamlessly.'
+            (Ctrl 'LblPrm').Text           = 'Button Prompts';            (Ctrl 'DescPrm').Text           = 'Force Keyboard, PlayStation, or Xbox button icons on screen.'
+            (Ctrl 'LblSkipRow').Text       = 'Skip Intro Movies';         (Ctrl 'DescSkipRow').Text       = 'Jumps directly to the main menu on launch.'
 
-            (Ctrl 'LblArModRow').Text    = 'Built-in Arabic Pack';      (Ctrl 'DescArModRow').Text    = 'Translates 569K in-game strings via non-destructive runtime hook.'
-            (Ctrl 'LblArFont').Text      = 'Arabic Font Atlas';         (Ctrl 'DescArFont').Text      = 'Choose which Arabic typeface renders inside menus and subtitles.'
-            (Ctrl 'LblLoc').Text         = 'Original Game Locale';      (Ctrl 'DescLoc').Text         = 'Default game language used when Arabic hook is disabled.'
-            (Ctrl 'LblCtrl').Text        = 'Input Controls';            (Ctrl 'DescCtrl').Text        = 'Auto supports Mouse & Keyboard and Gamepads seamlessly.'
-            (Ctrl 'LblPrm').Text         = 'Button Prompts';            (Ctrl 'DescPrm').Text         = 'Force Keyboard, PlayStation, or Xbox button icons on screen.'
-            (Ctrl 'LblRawMouse').Text    = 'Raw Mouse Input Thread';    (Ctrl 'DescRawMouse').Text    = 'Dedicated raw-input mouse thread eliminates camera turn hitching.'
-            (Ctrl 'LblSkipRow').Text     = 'Skip Intro Movies';         (Ctrl 'DescSkipRow').Text     = 'Jumps directly to the main menu on launch.'
-
-            (Ctrl 'LblHeapHelpers').Text = 'Parallel Gunfight View Helpers'; (Ctrl 'DescHeapHelpers').Text = 'Remakes bursts of 64+ heap buffer views across CPU cores (fixes weapon-draw stutter).'
-            (Ctrl 'LblKeepSrv').Text     = 'RDNA DCC/HTILE Preservation';    (Ctrl 'DescKeepSrv').Text     = 'Opt-in barrier mode keeping shader-resource compression intact on AMD RDNA GPUs.'
-            (Ctrl 'LblMeshGuard').Text   = 'Indirect Mesh Argument Guard';   (Ctrl 'DescMeshGuard').Text   = 'Clamps unfilled indirect mesh records (enable if RX 7900 XT hangs in mesh draws).'
-            (Ctrl 'LblEcoQos').Text      = 'Disable Windows 11 EcoQoS';      (Ctrl 'DescEcoQos').Text      = 'Prevents Windows 11 from throttling CPU clocks or 1 ms audio timers.'
-            (Ctrl 'LblSubrender').Text   = 'Subrender Worker Threads';       (Ctrl 'DescSubrender').Text   = 'Controls parallel scene recording threads (Auto matches your CPU core count).'
-            (Ctrl 'LblManifest').Text    = 'Warm Pipeline Manifest';         (Ctrl 'DescManifest').Text    = 'Skips re-hashing cached pipelines on warm startups for instant boot.'
-            (Ctrl 'LblPipelineHold').Text = 'Pipeline Pre-Compile Hold';     (Ctrl 'DescPipelineHold').Text = 'Finishes all queued pipelines at the menu before entering gameplay (0 queued in game, smoother 1% lows).'
-            (Ctrl 'LblRebar').Text       = 'Lock-Free ReBAR Direct Writes';  (Ctrl 'DescRebar').Text       = 'Writes announced heap ranges straight into ReBAR VRAM without global mutex stalls.'
-            (Ctrl 'LblECore').Text       = 'Hybrid CPU E-Core Offload';      (Ctrl 'DescECore').Text       = 'Pins background DirectStorage and shader workers onto E-cores on hybrid CPUs.'
-            (Ctrl 'LblExtra').Text       = 'Extra Environment Flags';        (Ctrl 'DescExtra').Text       = 'Advanced overrides separated by semicolons (e.g. LARP_STALL_S=0).'
+            (Ctrl 'LblPipelineHold').Text  = 'Shader Pre-Compile';        (Ctrl 'DescPipelineHold').Text  = 'Full finishes all queued pipelines before gameplay (0 queued, smooth 1% lows); Fast enters immediately.'
+            (Ctrl 'LblTearing').Text       = 'Allow Tearing';             (Ctrl 'DescTearing').Text       = 'Lowers display latency on VRR/high-Hz monitors. Turn off if you see horizontal tearing.'
+            (Ctrl 'LblOptiScaler').Text    = 'OptiScaler Bridge';         (Ctrl 'DescOptiScaler').Text    = 'Optional: loads OptiScaler from mods\tools\optiscaler before D3D12 init.'
+            (Ctrl 'LblExtra').Text         = 'Extra Launch Flags';        (Ctrl 'DescExtra').Text         = 'Advanced overrides separated by semicolons (e.g. LARP_STALL_S=0).'
 
             (Ctrl 'ChkEnableMods').Content  = 'Enable Mods on Launch'
-            (Ctrl 'TxtModGuide').Text       = 'Every mod runs unmodified with its own original native hotkey — press F12 in-game to manage mods (and F5 for DLSS 5 settings).'
+            (Ctrl 'TxtModGuide').Text       = 'Every mod runs unmodified with its own original native hotkey — press F12 in-game to manage mods live.'
             (Ctrl 'BtnAddLocalMod').Content = '+ Add Local Mod'
             (Ctrl 'BtnOpenModsDir').Content = 'Open Mods Folder'
             (Ctrl 'LblCatalogMods').Text    = "Catalog ($catCnt)"
@@ -3590,8 +3089,6 @@ try {
             (Ctrl 'CbQuickUpQ').SelectedIndex = Find-SpecIndex $LocalizedChoiceSpecs['UpscaleQuality'] ([string]$s.UpscaleQuality)
             (Ctrl 'CbQuickFg').SelectedIndex  = Find-SpecIndex $LocalizedChoiceSpecs['FrameGen']       ([string]$s.FrameGen)
             (Ctrl 'CbQuickFps').SelectedIndex        = Find-SpecIndex $LocalizedChoiceSpecs['FrameRate']  ([string]$s.FrameRate)
-            (Ctrl 'CbQuickDlss5').SelectedIndex      = Find-SpecIndex $LocalizedChoiceSpecs['Dlss5']      ([string]$s.Dlss5)
-            (Ctrl 'CbQuickDlss5Style').SelectedIndex = Find-SpecIndex $LocalizedChoiceSpecs['Dlss5Style'] ([string]$s.Dlss5Style)
 
             (Ctrl 'ChkArabicMod').IsChecked          = ($s.ArabicMod -eq 'On')
             (Ctrl 'ChkArabicModSet').IsChecked       = ($s.ArabicMod -eq 'On')
@@ -3601,18 +3098,7 @@ try {
             (Ctrl 'ChkSkipIntro').IsChecked          = ($s.SkipIntro -eq 'On')
             (Ctrl 'ChkSkipIntroSet').IsChecked       = ($s.SkipIntro -eq 'On')
             (Ctrl 'ChkAutoHygiene').IsChecked        = ($s.AutoHygiene -eq 'On')
-            (Ctrl 'ChkVSync').IsChecked              = ($s.VSync -eq 'On')
             (Ctrl 'ChkAllowTearing').IsChecked       = ($s.AllowTearing -eq 'On')
-            (Ctrl 'ChkEvenPacing').IsChecked         = ($s.EvenPacing -eq 'On')
-            (Ctrl 'ChkHidePipelineBanner').IsChecked = ($s.HidePipelineBanner -eq 'On')
-            (Ctrl 'ChkWeatherFix').IsChecked         = ($s.WeatherFix -eq 'On')
-            (Ctrl 'ChkRawMouseThread').IsChecked     = ($s.RawMouseThread -eq 'On')
-            (Ctrl 'ChkHeapPassHelpers').IsChecked    = ($s.HeapPassHelpers -eq 'On')
-            (Ctrl 'ChkKeepSrvLayout').IsChecked      = ($s.KeepSrvLayout -eq 'On')
-            (Ctrl 'ChkGuardMeshIndirect').IsChecked  = ($s.GuardMeshIndirect -eq 'On')
-            (Ctrl 'ChkDisableEcoQos').IsChecked      = ($s.DisableEcoQos -eq 'On')
-            (Ctrl 'ChkRebarLockFree').IsChecked      = ($s.RebarLockFree -eq 'On')
-            (Ctrl 'ChkECoreOffload').IsChecked       = ($s.ECoreOffload -eq 'On')
 
             (Ctrl 'TxtGameDir').Text          = $s.GameDir
             (Ctrl 'TxtExtra').Text            = $s.Extra
@@ -3633,18 +3119,7 @@ try {
         $s.Overlay            = if ((Ctrl 'ChkOverlay').IsChecked)            { 'On' } else { 'Off' }
         $s.SkipIntro          = if ((Ctrl 'ChkSkipIntro').IsChecked)          { 'On' } else { 'Off' }
         $s.AutoHygiene        = if ((Ctrl 'ChkAutoHygiene').IsChecked)        { 'On' } else { 'Off' }
-        $s.VSync              = if ((Ctrl 'ChkVSync').IsChecked)              { 'On' } else { 'Off' }
         $s.AllowTearing       = if ((Ctrl 'ChkAllowTearing').IsChecked)       { 'On' } else { 'Off' }
-        $s.EvenPacing         = if ((Ctrl 'ChkEvenPacing').IsChecked)         { 'On' } else { 'Off' }
-        $s.HidePipelineBanner = if ((Ctrl 'ChkHidePipelineBanner').IsChecked) { 'On' } else { 'Off' }
-        $s.WeatherFix         = if ((Ctrl 'ChkWeatherFix').IsChecked)         { 'On' } else { 'Off' }
-        $s.RawMouseThread     = if ((Ctrl 'ChkRawMouseThread').IsChecked)     { 'On' } else { 'Off' }
-        $s.HeapPassHelpers    = if ((Ctrl 'ChkHeapPassHelpers').IsChecked)    { 'On' } else { 'Off' }
-        $s.KeepSrvLayout      = if ((Ctrl 'ChkKeepSrvLayout').IsChecked)      { 'On' } else { 'Off' }
-        $s.GuardMeshIndirect  = if ((Ctrl 'ChkGuardMeshIndirect').IsChecked)  { 'On' } else { 'Off' }
-        $s.DisableEcoQos      = if ((Ctrl 'ChkDisableEcoQos').IsChecked)      { 'On' } else { 'Off' }
-        $s.RebarLockFree      = if ((Ctrl 'ChkRebarLockFree').IsChecked)      { 'On' } else { 'Off' }
-        $s.ECoreOffload       = if ((Ctrl 'ChkECoreOffload').IsChecked)       { 'On' } else { 'Off' }
         $s.GameDir            = (Ctrl 'TxtGameDir').Text.Trim()
         $s.Extra              = (Ctrl 'TxtExtra').Text.Trim()
     }
@@ -3652,17 +3127,19 @@ try {
     function Apply-Preset([string]$id) {
         $script:TrimUndoState = $null
         if ($id -eq 'custom') { $s.ActivePreset = 'custom'; Switch-Tab 'Settings'; return }
-        $s.Resolution    = if ($hw.VramGB -gt 0 -and $hw.VramGB -le 8) { '1080p' } else { '1440p' }
+        $defRes = $Defaults.Resolution
+        $defFg  = $Defaults.FrameGen
         $s.TextureDetail = if ($hw.VramGB -eq 0 -or $hw.VramGB -ge 12) { 'Full' } else { 'Medium' }
         $s.Upscaler      = 'Auto (Best for GPU)'; $s.FrameRate = 'Uncapped'; $s.MotionBlur = 'Off'; $s.DepthOfField = 'Off'
-        $s.AntiLag = 'Auto'; $s.Dlss5 = 'Off'; $s.Dlss5Mode = 'Async'; $s.DlssgSm86 = 'Off'; $s.OptiScaler = 'Off'
+        $s.AntiLag = 'Auto'; $s.OptiScaler = 'Off'
         if ($id -eq '1') {
-            $s.UpscaleQuality = 'Balanced (58%)'; $s.RenderProfile = 'Smart RT + VRS'; $s.Sharpening = '0.5'; $s.FrameGen = 'Off'
+            $s.Resolution = $defRes; $s.UpscaleQuality = 'Quality (67%)'; $s.RenderProfile = 'Full RT'; $s.Sharpening = '0.4'; $s.FrameGen = $defFg
         } elseif ($id -eq 'perf') {
-            $s.UpscaleQuality = 'Performance (50%)'; $s.RenderProfile = 'Fast RT + VRS'; $s.Sharpening = '0.6'; $s.FrameGen = 'Off'
+            $s.Resolution = '1080p'; $s.UpscaleQuality = 'Balanced (58%)'; $s.RenderProfile = 'Smart RT + VRS'; $s.Sharpening = '0.5'; $s.FrameGen = 'Off'
         } else {
-            $s.UpscaleQuality = 'Quality (67%)'; $s.RenderProfile = 'Full RT + VRS'; $s.Sharpening = '0.4'
-            $s.FrameGen = if ($hw.Vendor -eq 'NVIDIA' -and $hw.DlssFgReady -and $hw.Gen -in 'Blackwell','Ada') { 'DLSS FG 2x' } else { 'FSR 2x Smooth (Async)' }
+            $s.Resolution     = if ($hw.VramGB -gt 0 -and $hw.VramGB -le 8) { '1080p' } else { '1440p' }
+            $s.UpscaleQuality = if ($defRes -eq '1440p') { 'Ultra Quality (77%)' } else { 'Quality (67%)' }
+            $s.RenderProfile  = 'Full RT'; $s.Sharpening = '0.4'; $s.FrameGen = $defFg
         }
         $s.ActivePreset = $id
         Load-Form; Refresh-UI
@@ -3696,7 +3173,7 @@ try {
         (Ctrl 'TxtFooterSummary').Text  = if ($isAr) { $l.SummaryAr } else { $l.SummaryEn }
 
         # Preset segmented control highlight
-        $presetId = Get-DetectedPreset $s; $s.ActivePreset = $presetId
+        $presetId = Get-DetectedPreset $s $Defaults; $s.ActivePreset = $presetId
         foreach ($pair in @(@('1','BtnPreset1'),@('perf','BtnPresetPerf'),@('2','BtnPreset2'),@('custom','BtnPresetCustom'))) {
             $b = Ctrl $pair[1]; $on = ($presetId -eq $pair[0])
             $b.Background = if ($on) { $brSunset } else { $brTrans }
@@ -3705,17 +3182,17 @@ try {
         }
         (Ctrl 'HintQuickPreset').Text = if ($isAr) {
             switch ($presetId) {
-                '1'    { 'توازن ذكي بين أعلى إطارات حقيقية وجودة الإضاءة والانعكاسات.' }
-                'perf' { 'أقصى عدد إطارات حقيقية بدون توليد للبطاقات المتوسطة.' }
-                '2'    { 'جودة كاملة مع مضاعفة إطارات ناعمة غير متزامنة.' }
+                '1'    { 'موصى به: صورة واضحة بتتبع أشعة كامل مع مضاعفة إطارات ناعمة.' }
+                'perf' { 'أقصى إطارات حقيقية بدون توليد للبطاقات المتوسطة والخفيفة.' }
+                '2'    { 'دقة أعلى وتفاصيل كاملة مع تتبع أشعة كامل ومضاعفة إطارات.' }
                 default{ 'إعدادات مخصّصة يدوياً — اضغط على «جميع الإعدادات» للتعديل.' }
             }
         } else {
             switch ($presetId) {
-                '1'    { 'Balanced mix of real FPS, Smart RT + VRS, and crisp visuals.' }
-                'perf' { 'Maximum real native FPS with lightweight shadows and VRS.' }
-                '2'    { 'Full RT quality paired with smooth async 2x Frame Generation.' }
-                default{ 'Custom settings mix — open Settings to tune every knob.' }
+                '1'    { 'Recommended: Full RT, Quality upscaling & smooth 2x Frame Gen.' }
+                'perf' { 'Maximum real native FPS at 1080p Balanced with no Frame Gen.' }
+                '2'    { '1440p Full RT with crisp upscaling & smooth 2x Frame Gen.' }
+                default{ 'Custom settings mix — open Settings to adjust options.' }
             }
         }
 
@@ -3770,10 +3247,6 @@ try {
         'CbFrameGen'       = 'CbQuickFg'
         'CbQuickFps'        = 'CbFrameRate'
         'CbFrameRate'       = 'CbQuickFps'
-        'CbQuickDlss5'      = 'CbDlss5'
-        'CbDlss5'           = 'CbQuickDlss5'
-        'CbQuickDlss5Style' = 'CbDlss5Style'
-        'CbDlss5Style'      = 'CbQuickDlss5Style'
     }
     $script:CheckMirrors = @{
         'ChkArabicMod'    = 'ChkArabicModSet'
@@ -3839,7 +3312,6 @@ try {
 
     (Ctrl 'BtnSetAll').Add_Click({ Switch-SettingsFilter 'All' })
     (Ctrl 'BtnSetDisplay').Add_Click({ Switch-SettingsFilter 'Display' })
-    (Ctrl 'BtnSetUpscale').Add_Click({ Switch-SettingsFilter 'Upscale' })
     (Ctrl 'BtnSetQuality').Add_Click({ Switch-SettingsFilter 'Quality' })
     (Ctrl 'BtnSetControls').Add_Click({ Switch-SettingsFilter 'Controls' })
     (Ctrl 'BtnSetEngine').Add_Click({ Switch-SettingsFilter 'Engine' })
@@ -3857,9 +3329,8 @@ try {
     (Ctrl 'BtnTrimFit').Add_Click({
         $script:TrimUndoState = [ordered]@{
             Console = $s.Console; Resolution = $s.Resolution; TextureDetail = $s.TextureDetail
-            FrameGen = $s.FrameGen; Dlss5 = $s.Dlss5; UpscaleQuality = $s.UpscaleQuality
+            FrameGen = $s.FrameGen; UpscaleQuality = $s.UpscaleQuality
         }
-        $s.Dlss5 = 'Off'
         if ((Measure-VramFit $hw $s).Verdict -eq 'over') { $s.FrameGen = 'Off' }
         if ((Measure-VramFit $hw $s).Verdict -eq 'over') { $s.Console = 'Series S' }
         if ((Measure-VramFit $hw $s).Verdict -eq 'over' -and $s.Resolution -eq '2160p') { $s.Resolution = '1440p' }
@@ -3899,7 +3370,7 @@ try {
             $ck.Add_Unchecked({ param($sender, $ev); Sync-MirroredCheck $sender })
         }
     }
-    foreach ($chk in @('ChkEnableMods','ChkAutoHygiene','ChkVSync','ChkAllowTearing','ChkEvenPacing','ChkHidePipelineBanner','ChkWeatherFix','ChkRawMouseThread','ChkHeapPassHelpers','ChkKeepSrvLayout','ChkGuardMeshIndirect','ChkDisableEcoQos','ChkRebarLockFree','ChkECoreOffload')) {
+    foreach ($chk in @('ChkEnableMods','ChkAutoHygiene','ChkAllowTearing')) {
         $ck = Ctrl $chk
         if ($ck) {
             $ck.Add_Checked({ if (-not $script:Suppress) { Refresh-UI } })
@@ -4101,11 +3572,8 @@ try {
         $isAr = ($s.UiLanguage -eq 'العربية')
         $txt = if ($isAr) {
 @"
-إعدادات DLSS 5 المباشرة (AMD و NVIDIA):
-  F5  : فتح وتعديل إعدادات DLSS 5 مباشرة (تشغيل/إيقاف · الدقة · النمط · القوة · التفاصيل · الإضاءة · حماية البشرة)
-
 مركز التحكم والمودات:
-  F10 : فتح مركز التحكم الموحّد (العرض · الرسوميات · DLSS 5 · المودات · الأدوات)
+  F10 : فتح مركز التحكم الموحّد (العرض · الرسوميات · المودات · الأدوات)
   F12 : قائمة المودات (كل مود يعمل بمفتاح تفعيله الأصلي دون أي تعديل على ملفاته)
 
 اختصارات سريعة:
@@ -4118,11 +3586,8 @@ try {
 "@
         } else {
 @"
-DLSS 5 LIVE SETTINGS (AMD & NVIDIA):
-  F5       : Open DLSS 5 Neural Rendering Live Panel (On/Off · Scale · Style · Strength · Micro-Detail · Tone · Skin)
-
 UNIFIED HUB & MODS (MODS KEEP ORIGINAL HOTKEYS):
-  F10      : Open Unified Hub (Display · Graphics · DLSS 5 · Mods · Tools)
+  F10      : Open Unified Hub (Display · Graphics · Mods · Tools)
   F12      : Live Mods Manager (every mod activates via its own unmodified native key)
 
 Direct Shortcuts:
@@ -4180,8 +3645,6 @@ Direct Shortcuts:
         # 2) Arabic Categorized Settings (All view + Engine filter)
         Switch-Tab 'Settings'; Switch-SettingsFilter 'All'
         Save-Shot "$base-settings-all-ar.png"
-        Switch-SettingsFilter 'Upscale'
-        Save-Shot "$base-settings-upscale-ar.png"
         Switch-SettingsFilter 'Engine'
         Save-Shot "$base-settings-engine-ar.png"
         # 3) Arabic Mods & System

@@ -266,7 +266,6 @@ fn main() -> Result<()> {
                 mods::load_mfg();
                 mods::load_dlssg_sm86();
                 mods::load_optiscaler();
-                mods::load_dlss_nr_amd();
                 mods::load_mods();
             }
             run::run(

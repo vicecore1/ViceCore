@@ -39,8 +39,8 @@ pub fn ask_quit() {
 }
 
 pub use menu::{
-    BACK, CONFIRM, DOWN, FIRST_PERSON, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, TOGGLE_DLSS5, TOGGLE_MODS, UP,
-    input, is_open, reset_frame,
+    BACK, CONFIRM, DOWN, FIRST_PERSON, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, TOGGLE_MODS, UP, input, is_open,
+    reset_frame,
 };
 
 /// An option's value: one of its choices, or `None`, the title's own (the
@@ -291,37 +291,6 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             "0.5" | "0.50" | "50" | "50%" => Some(0.5),
             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
         },
-        Target::NeuralRenderingStyle => match text.trim() {
-            "0" => Some(0.0),
-            "1" => Some(1.0),
-            "2" => Some(2.0),
-            "3" => Some(3.0),
-            t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
-        },
-        Target::NeuralRenderingIntensity | Target::NeuralRenderingStructure => {
-            let t = text.trim();
-            if let Some(pct) = t.strip_suffix('%') {
-                pct.trim().parse::<f64>().ok().map(|v| (v / 100.0).clamp(0.0, 1.5))
-            } else {
-                t.parse::<f64>().ok().map(|v| if v > 2.0 { (v / 100.0).clamp(0.0, 1.5) } else { v.clamp(0.0, 1.5) })
-            }
-        }
-        Target::NeuralRenderingTone => {
-            let t = text.trim();
-            if let Some(pct) = t.strip_suffix('%') {
-                pct.trim().parse::<f64>().ok().map(|v| (v / 100.0).clamp(-0.5, 1.0))
-            } else {
-                t.parse::<f64>().ok().map(|v| if v.abs() > 2.0 { (v / 100.0).clamp(-0.5, 1.0) } else { v.clamp(-0.5, 1.0) })
-            }
-        }
-        Target::NeuralRenderingSkin => {
-            let t = text.trim();
-            if let Some(pct) = t.strip_suffix('%') {
-                pct.trim().parse::<f64>().ok().map(|v| (v / 100.0).clamp(0.0, 1.0))
-            } else {
-                t.parse::<f64>().ok().map(|v| if v > 1.5 { (v / 100.0).clamp(0.0, 1.0) } else { v.clamp(0.0, 1.0) })
-            }
-        }
         // The same, or the variable's numbers: 0 none, 1 or 2 one picture
         // to each frame, 3 two, 4 three.
         Target::FrameGeneration => match text.trim() {
@@ -380,11 +349,6 @@ fn ours(target: Target, value: Option<f64>) {
         Target::Sharpening => larp_gpu::sharpen::ask(value.unwrap_or(0.0)),
         Target::NeuralRendering => larp_gpu::dlss::nr::ask(value.map(|v| v != 0.0)),
         Target::NeuralRenderingScale => larp_gpu::dlss::nr::ask_scale(value),
-        Target::NeuralRenderingStyle => larp_gpu::dlss::nr::ask_style(value.map(|v| v.round().max(0.0) as u32)),
-        Target::NeuralRenderingIntensity => larp_gpu::dlss::nr::ask_intensity(value),
-        Target::NeuralRenderingStructure => larp_gpu::dlss::nr::ask_local_structure(value),
-        Target::NeuralRenderingTone => larp_gpu::dlss::nr::ask_local_tone(value),
-        Target::NeuralRenderingSkin => larp_gpu::dlss::nr::ask_skin_protect(value),
         Target::Exposure => larp_gpu::planes::ask_exposure(value.unwrap_or(0.0)),
         Target::Borderless => larp_gpu::ask_borderless(value.map(|v| v >= 0.5)),
         Target::FrameGenerator => larp_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
@@ -439,13 +403,7 @@ fn ours_status(target: Target) -> String {
         Target::FrameGeneration => larp_gpu::dlssfg::status(),
         Target::Upscaler | Target::UpscalerScale => larp_gpu::dlss::status(),
         Target::Sharpening => larp_gpu::sharpen::status(),
-        Target::NeuralRendering
-        | Target::NeuralRenderingScale
-        | Target::NeuralRenderingStyle
-        | Target::NeuralRenderingIntensity
-        | Target::NeuralRenderingStructure
-        | Target::NeuralRenderingTone
-        | Target::NeuralRenderingSkin => larp_gpu::dlss::nr::status(),
+        Target::NeuralRendering | Target::NeuralRenderingScale => larp_gpu::dlss::nr::status(),
         Target::Exposure => larp_gpu::planes::exposure_status(),
         Target::Borderless => larp_gpu::borderless_status(),
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
@@ -828,11 +786,6 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::Sharpening
             | Target::NeuralRendering
             | Target::NeuralRenderingScale
-            | Target::NeuralRenderingStyle
-            | Target::NeuralRenderingIntensity
-            | Target::NeuralRenderingStructure
-            | Target::NeuralRenderingTone
-            | Target::NeuralRenderingSkin
             | Target::Exposure
             | Target::Borderless
             | Target::FrameGeneration
@@ -875,11 +828,6 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::Sharpening
             | Target::NeuralRendering
             | Target::NeuralRenderingScale
-            | Target::NeuralRenderingStyle
-            | Target::NeuralRenderingIntensity
-            | Target::NeuralRenderingStructure
-            | Target::NeuralRenderingTone
-            | Target::NeuralRenderingSkin
             | Target::Exposure
             | Target::Borderless
             | Target::FrameGeneration

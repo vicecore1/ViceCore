@@ -112,7 +112,6 @@ pub mod host;
 pub mod key;
 mod lower;
 mod made;
-mod origins;
 mod own_bits;
 mod rect;
 mod sampler;
@@ -129,7 +128,6 @@ pub use sampler::StaticSampler;
 pub use lower::{
     bvh_fences_enabled, defer_pixel_discards, heap_first_lane, heap_nonuniform_programs, host_is_rdna4, host_max_wave,
     host_uses_wave32, host_waves_of_64, set_host_amd, set_host_max_wave, set_host_rdna2, set_host_rdna4,
-    skipped_scalars_enabled,
 };
 pub use rect::rect_list_gs;
 pub use shader::{
@@ -179,46 +177,6 @@ pub fn loop_report() -> bool {
     *ON.get_or_init(|| {
         cfg!(feature = "diagnostics") && std::env::var_os("LARP_LOOP_REPORT").is_some_and(|v| v != "0")
     })
-}
-
-/// Whether this process runs under Wine (ntdll exports `wine_get_version`):
-/// the default of translator switches measured on Windows only.
-fn on_wine() -> bool {
-    static WINE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *WINE.get_or_init(|| {
-        #[cfg(windows)]
-        {
-            use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
-            // SAFETY: plain lookups in ntdll, always loaded.
-            unsafe {
-                let ntdll = GetModuleHandleA(c"ntdll.dll".as_ptr().cast());
-                !ntdll.is_null() && GetProcAddress(ntdll, c"wine_get_version".as_ptr().cast()).is_some()
-            }
-        }
-        #[cfg(not(windows))]
-        {
-            false
-        }
-    })
-}
-
-/// A translator switch that is on by default on Windows and off under Wine (vkd3d-proton):
-/// `1` turns it on, `0` off, anything else (or unset) leaves the default.
-fn windows_switch(name: &str) -> bool {
-    match std::env::var(name).ok().as_deref().map(str::trim) {
-        Some("1") => true,
-        Some("0") => false,
-        _ => !on_wine(),
-    }
-}
-
-/// `LARP_JOIN_EDGES`: empty edge blocks are left out of the module
-/// ([`bitcode::Module::skip_empty_edges`]), cutting VGPR spikes on AMD D3D12.
-/// On by default on Windows, off under Wine; `0` / `1` override.
-/// Ported from upstream larpcity/larp ca64b8f7 (GPL-3.0-or-later).
-pub fn join_edges() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| windows_switch("LARP_JOIN_EDGES"))
 }
 
 /// The clean-up passes that run over a translated program before it is
