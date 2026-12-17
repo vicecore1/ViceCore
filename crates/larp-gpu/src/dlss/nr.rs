@@ -49,6 +49,7 @@
 //! goes through the model). A floating-point HDR picture (scRGB) is shown
 //! as it is; the title presents HDR10.
 
+mod amd;
 mod runtime;
 mod timing;
 
@@ -95,6 +96,7 @@ const PENDING: u64 = 1;
 const BACKEND_NONE: u32 = 0;
 const BACKEND_NGX: u32 = 1;
 const BACKEND_COMPUTE: u32 = 2;
+const BACKEND_AMD_DLSS5NR: u32 = 3;
 
 static ASKED_SCALE: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
 static ASKED_INTENSITY: AtomicU32 = AtomicU32::new(0.85_f32.to_bits());
@@ -125,6 +127,7 @@ pub fn ask(on: Option<bool>) {
         EPOCH.store(0, Relaxed);
         ACTIVE_SCALE.store(0, Relaxed);
         BACKEND_KIND.store(BACKEND_NONE, Relaxed);
+        amd::clear_live();
     }
 }
 
@@ -172,10 +175,36 @@ pub fn skin_protect() -> f32 {
     f32::from_bits(ASKED_SKIN.load(Relaxed))
 }
 
-/// Active backend label for overlays (`F5` / `F10`):
-/// 0 = off, 1 = NVIDIA NGX / openNR, 2 = Cross-Vendor Compute NR (AMD / Intel / GPU).
+/// Active backend label for overlays (`F3` / `F5` / `F10`):
+/// 0 = off, 1 = NVIDIA NGX / openNR, 2 = lightweight shader fallback (not DLSS 5),
+/// 3 = AMD `dlss5nr_runtime.dll` (real NVIDIA DLSS 5 network via ZLUDA/HIP).
 pub fn backend_kind() -> u32 {
     BACKEND_KIND.load(Relaxed)
+}
+
+/// Concise status tag for the `F3` performance overlay.
+pub fn overlay_tag() -> (String, bool) {
+    let pct = (scale() * 100.0).round() as u32;
+    match backend_kind() {
+        BACKEND_NGX => (format!("NGX {pct}%"), true),
+        BACKEND_AMD_DLSS5NR => match amd::live_state() {
+            amd::STATE_RUNNING => {
+                let eps = amd::live_evals_per_sec();
+                if !amd::live_is_async() {
+                    (format!("AMD {pct}% sync"), true)
+                } else if eps >= 0.1 {
+                    (format!("AMD {pct}% {eps:.1}/s"), true)
+                } else {
+                    (format!("AMD {pct}% async"), true)
+                }
+            }
+            amd::STATE_STARTING => (format!("AMD {pct}% loading"), true),
+            amd::STATE_FAILED => ("AMD failed".into(), false),
+            _ => (format!("AMD {pct}% ready"), true),
+        },
+        BACKEND_COMPUTE => (format!("Fallback {pct}%"), false),
+        _ => (format!("ready {pct}%"), false),
+    }
 }
 
 pub fn asked() -> bool {
@@ -325,7 +354,7 @@ fn failure_status(why: &str) -> String {
 /// that a new resolution or a resumed scene actually evaluated.
 pub fn status() -> String {
     if !asked() {
-        return "Off (press F5 anytime to enable on AMD, NVIDIA, or Intel).".into();
+        return "Off (F5: RTX NGX, AMD dlss5nr, or shader fallback).".into();
     }
     if let Some(why) = GIVEN_UP.get() {
         return failure_status(why);
@@ -335,26 +364,67 @@ pub fn status() -> String {
         return "Enable DLSS, FSR or XeSS upscaling for NVIDIA NGX mode.".into();
     }
     let applied = f32::from_bits(ACTIVE_SCALE.load(Relaxed));
-    if applied == 0.0 {
-        return if kind == BACKEND_NGX {
-            "NVIDIA NGX: waiting for depth and motion vectors.".into()
-        } else {
-            "Cross-Vendor Compute NR ready (applying on next frame).".into()
-        };
-    }
     let style_txt = match style() {
         0 => "Natural",
         1 => "Photoreal",
         2 => "Cinematic",
         _ => "Vivid",
     };
-    let mode_txt = match kind {
-        BACKEND_NGX => "NVIDIA NGX",
-        BACKEND_COMPUTE => "AMD/GPU Compute NR",
-        _ => "Active",
-    };
+    if applied == 0.0 {
+        return match kind {
+            BACKEND_NGX => "NVIDIA NGX: waiting for depth and motion vectors.".into(),
+            BACKEND_AMD_DLSS5NR => {
+                if crate::dlss::on() {
+                    "AMD DLSS 5 ready: waiting for 3D scene (depth/MV).".into()
+                } else {
+                    "AMD DLSS 5 ready (starting on next frame).".into()
+                }
+            }
+            BACKEND_COMPUTE => {
+                let why = amd::last_reason();
+                if why.is_empty() {
+                    "Shader fallback ready (not real DLSS 5).".into()
+                } else {
+                    format!("Shader fallback ({why}) — not real DLSS 5.")
+                }
+            }
+            _ => "Checking DLSS 5 runtime on next frame.".into(),
+        };
+    }
+    if kind == BACKEND_AMD_DLSS5NR {
+        let mode = if amd::live_is_async() { "Async" } else { "Linear" };
+        let pct = (applied.min(1.0) * 100.0).round() as u32;
+        return match amd::live_state() {
+            amd::STATE_STARTING => format!("AMD DLSS 5 ({mode}) · {pct}% · loading model cache..."),
+            amd::STATE_RUNNING => {
+                let eps = amd::live_evals_per_sec();
+                if eps >= 0.1 {
+                    format!("AMD DLSS 5 ({mode}) · {pct}% · {style_txt} · {eps:.1}/s")
+                } else if amd::live_results() == 0 {
+                    format!("AMD DLSS 5 ({mode}) · {pct}% · warming first frame...")
+                } else {
+                    format!("AMD DLSS 5 ({mode}) · {pct}% · {style_txt}")
+                }
+            }
+            amd::STATE_FAILED => {
+                let why = amd::last_reason();
+                let short: String = why.chars().take(50).collect();
+                format!("AMD DLSS 5 failed: {short}")
+            }
+            _ => format!("AMD DLSS 5 ({mode}) · {pct}% · {style_txt}"),
+        };
+    }
+    if kind == BACKEND_COMPUTE {
+        let why = amd::last_reason();
+        let pct = (applied.min(1.0) * 100.0).round() as u32;
+        if why.is_empty() {
+            return format!("Shader fallback (not DLSS 5) · {pct}% · {style_txt}");
+        }
+        let short: String = why.chars().take(34).collect();
+        return format!("Shader fallback ({short}) · {style_txt}");
+    }
     let mut text = format!(
-        "{mode_txt} · {} · {style_txt} · {:.0}%",
+        "NVIDIA NGX · {} · {style_txt} · {:.0}%",
         scale_name(applied),
         intensity() * 100.0
     );
@@ -814,6 +884,7 @@ struct State {
     textures: Option<Textures>,
     session: Option<Arc<runtime::Backend>>,
     feature: Option<Feature>,
+    amd: Option<amd::Session>,
     /// Things lists of ours name, each until our fence passes its value.
     retiring: Vec<(u64, Box<dyn Any + Send>)>,
     /// The dispatch whose inputs were last evaluated with.
@@ -859,6 +930,7 @@ impl State {
             textures: None,
             session: None,
             feature: None,
+            amd: None,
             retiring: Vec::new(),
             last_serial: 0,
             epoch: epoch(),
@@ -1166,27 +1238,51 @@ pub(crate) fn present(
         return None;
     }
     if epoch() == 0 {
-        // Prefer official signed NVIDIA NGX / pinned openNR when available;
-        // otherwise seamlessly run our built-in Cross-Vendor D3D12 Compute NR
-        // backend so AMD Radeon (RDNA2/3/4), Intel Arc, and any DX12 GPU work out of the box.
-        let use_ngx = match runtime::check(host) {
-            Ok(()) if crate::dlss::on() => true,
+        // 1. Official signed NVIDIA NGX / pinned openNR on RTX with an active upscaler.
+        // 2. Native AMD `dlss5nr_runtime.dll` (RedDukeDev/dlss5-nr-amd-custom C API) when
+        //    installed locally alongside AMD HIP SDK 7.x (`amdhip64_7.dll`).
+        // 3. Lightweight built-in bilateral shader fallback (honestly labeled as not DLSS 5).
+        let is_amd = host
+            .nr_adapter()
+            .is_some_and(|a| a.VendorId == amd::VENDOR_AMD);
+        let chosen = match runtime::check(host) {
+            Ok(()) if crate::dlss::on() => {
+                amd::set_reason("");
+                BACKEND_NGX
+            }
             Ok(()) => {
-                tracing::info!("DLSS 5 neural rendering: upscaler inactive — using Cross-Vendor Compute NR");
-                false
+                amd::set_reason("enable upscaler for NGX");
+                tracing::info!("DLSS 5 neural rendering: upscaler inactive — using lightweight shader fallback (not real DLSS 5)");
+                BACKEND_COMPUTE
             }
             Err(reason) => {
-                tracing::info!(
-                    why = reason,
-                    "DLSS 5 neural rendering: using Cross-Vendor D3D12 Compute NR backend (AMD/NVIDIA/Intel)"
-                );
-                false
+                if is_amd || amd::has_explicit_override() {
+                    let avail = amd::probe();
+                    if matches!(avail, amd::Availability::Ready { .. }) {
+                        amd::set_reason("");
+                        tracing::info!("DLSS 5 neural rendering: AMD dlss5nr_runtime.dll + HIP 7.x ready");
+                        BACKEND_AMD_DLSS5NR
+                    } else {
+                        let why = avail.short_reason();
+                        amd::set_reason(why.clone());
+                        tracing::info!(
+                            ngx_why = reason,
+                            amd_why = %why,
+                            "DLSS 5 neural rendering: real AMD runtime unavailable; using lightweight shader fallback (not real DLSS 5)"
+                        );
+                        BACKEND_COMPUTE
+                    }
+                } else {
+                    amd::set_reason("requires RTX NGX");
+                    tracing::info!(
+                        why = reason,
+                        "DLSS 5 neural rendering: using lightweight shader fallback (not real DLSS 5)"
+                    );
+                    BACKEND_COMPUTE
+                }
             }
         };
-        BACKEND_KIND.store(
-            if use_ngx { BACKEND_NGX } else { BACKEND_COMPUTE },
-            Relaxed,
-        );
+        BACKEND_KIND.store(chosen, Relaxed);
         static NEXT: AtomicU64 = AtomicU64::new(PENDING + 1);
         EPOCH
             .compare_exchange(PENDING, NEXT.fetch_add(1, Relaxed), Relaxed, Relaxed)
@@ -1242,13 +1338,17 @@ fn evaluate(
     if current == 0 {
         return;
     }
-    let use_compute = BACKEND_KIND.load(Relaxed) == BACKEND_COMPUTE;
-    let inputs = if use_compute {
-        None
-    } else {
+    let backend = BACKEND_KIND.load(Relaxed);
+    let use_ngx = backend == BACKEND_NGX;
+    let use_amd = backend == BACKEND_AMD_DLSS5NR;
+    let upscaler_on = crate::dlss::on();
+    let want_guides = use_ngx || use_amd;
+    let inputs = if want_guides {
         crate::dlssfg::peek_for_nr(current)
+    } else {
+        None
     };
-    if !use_compute && guard.is_none() && inputs.is_none() {
+    if use_ngx && guard.is_none() && inputs.is_none() {
         NO_INPUTS.fetch_add(1, Relaxed);
         return;
     }
@@ -1269,14 +1369,27 @@ fn evaluate(
         counter.fetch_add(1, Relaxed);
         s.gap = true;
     };
-    let inputs = if use_compute {
-        None
-    } else {
+    let inputs = if use_ngx {
         let Some(inputs) = inputs.filter(|i| fresh_dispatch(i.serial, s.last_serial)) else {
             return aside(s, &NO_INPUTS);
         };
         s.last_serial = inputs.serial;
         Some(inputs)
+    } else if use_amd {
+        match inputs.filter(|i| fresh_dispatch(i.serial, s.last_serial)) {
+            Some(inp) => {
+                s.last_serial = inp.serial;
+                Some(inp)
+            }
+            None if upscaler_on => {
+                // Skip non-3D frames (pause menus / video) while an upscaler is active so
+                // `dlss5nr` always receives fresh depth & motion vectors during gameplay.
+                return aside(s, &NO_INPUTS);
+            }
+            None => None,
+        }
+    } else {
+        None
     };
     // SAFETY: a live resource.
     let desc = unsafe { shown.texture.GetDesc() };
@@ -1308,7 +1421,9 @@ fn evaluate(
         }
     }
     let tuning = Tuning::current();
-    let work = work_size(size, applied);
+    // `dlss5nr_runtime.dll` applies `resolution_scale` internally (rounded to 8 px) and
+    // composes at full resolution, so give it full-size RGBA8 display-encoded proxy/model.
+    let work = if use_amd { size } else { work_size(size, applied) };
     let made = Made {
         size,
         work,
@@ -1341,7 +1456,7 @@ fn evaluate(
             Err(why) => return give_up(why),
         }
     }
-    if !use_compute && s.feature.is_none() {
+    if use_ngx && s.feature.is_none() {
         // Made on a list of its own: it is evaluated only once that list
         // has run, so this frame is shown as it is.
         if s.session.is_none() {
@@ -1394,9 +1509,33 @@ fn evaluate(
         s.gap = true;
         return;
     }
+    if use_amd && s.amd.is_none() {
+        match amd::Session::open(&host.device) {
+            Ok(session) => s.amd = Some(session),
+            Err(why) => {
+                tracing::warn!(%why, "DLSS 5 AMD runtime open failed; falling back to lightweight shader filter");
+                amd::set_reason(why);
+                BACKEND_KIND.store(BACKEND_COMPUTE, Relaxed);
+                return;
+            }
+        }
+    }
+    if use_amd && let Some(session) = s.amd.as_mut() {
+        if session.poll_status().is_some() {
+            amd::clear_live();
+            if let Some(dead) = s.amd.take() {
+                s.retire(Box::new(dead));
+            }
+            BACKEND_KIND.store(BACKEND_COMPUTE, Relaxed);
+            s.failures = 0;
+            return;
+        }
+        session.sync_settings(&tuning, applied, skin_protect(), inputs.is_some());
+    }
     let finished = s.reap();
     let next = s.sent + 1;
-    if !slot_available(next, finished) {
+    let linear_slots = use_amd && s.amd.as_ref().is_some_and(|a| !a.async_mode);
+    if !slot_available(next + u64::from(linear_slots), finished) {
         // This frame's views take the slot of the list sent `VIEW_RING`
         // lists before it, which has not run yet.
         return aside(s, &BUSY);
@@ -1404,7 +1543,7 @@ fn evaluate(
     let Some(textures) = s.textures.as_ref() else {
         return;
     };
-    let ngx_inner = if use_compute {
+    let ngx_inner = if !use_ngx {
         None
     } else {
         let Some(feature) = s.feature.as_ref() else {
@@ -1457,98 +1596,223 @@ fn evaluate(
         size: work,
         reset: inp.reset || *fresh || s.gap,
     });
-    let ran = s.run(host, |list| {
-        if let Some(t) = sample {
-            t.mark(list, 0);
-        }
-        let (read, unread) =
-            crate::barriers::bracket(shown, crate::barriers::ACCESS_SHADER_RESOURCE);
-        // SAFETY: an open list of ours; the title's picture, bracketed to
-        // where a shader reads it; our textures, at rest before and after.
-        unsafe {
-            crate::barriers::record_textures(list, &read);
-            list.ResourceBarrier(&[transition(
-                proxy,
-                PROXY_REST,
-                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-            )]);
-            pass.dispatch(
-                list,
-                slot,
-                [picture_view, None, None],
-                (proxy, PROXY_FORMAT),
-                &constants,
-                work,
-            );
-            list.ResourceBarrier(&[transition(
-                proxy,
-                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                PROXY_REST,
-            )]);
-        }
-        if let Some(t) = sample {
-            t.mark(list, 1);
-        }
-        let evaluated = if let (Some((inner, _)), Some(frame_ref)) = (&ngx_inner, &frame) {
-            inner.evaluate(list, |map| set_evaluation(map, frame_ref, &tuning))
-        } else {
-            // Cross-Vendor Compute NR pass (mode = 2): proxy (t0) -> model (u0)
-            // SAFETY: proxy is in PROXY_REST (SRV), model is in OUTPUT_REST (UAV).
+    let amd_guides = if use_amd {
+        inputs.as_ref().map(|inp| {
+            let extent = |tex: &ID3D12Resource| {
+                // SAFETY: a live resource.
+                let d = unsafe { tex.GetDesc() };
+                [d.Width as u32, d.Height]
+            };
+            let d_sz = guide_region(inp.render, extent(&inp.depth));
+            let m_sz = guide_region(inp.vectors_size, extent(&inp.vectors));
+            let msx = scale_or_one(inp.vectors_scale[0]);
+            let msy = scale_or_one(inp.vectors_scale[1]);
+            (inp, d_sz, m_sz, msx, msy, crate::dlssfg::XEFG_INPUT_STATE.0 as u32)
+        })
+    } else {
+        None
+    };
+    let amd_reset = inputs.as_ref().is_some_and(|i| i.reset) || s.gap;
+    let amd_session = if use_amd { s.amd.take() } else { None };
+    let amd_linear = amd_session.as_ref().is_some_and(|a| !a.async_mode);
+    let ran = if amd_linear {
+        let Some(amd_ref) = amd_session.as_ref() else {
+            return;
+        };
+        // Linear mode (`dlss5nr_process_queue`): 1) encode shown -> proxy,
+        // 2) run dlss5nr synchronously on graphics queue, 3) resolve -> resolved.
+        let enc_ok = s.run(host, |list| {
+            let (read, unread) =
+                crate::barriers::bracket(shown, crate::barriers::ACCESS_SHADER_RESOURCE);
+            // SAFETY: open list; shown bracketed; proxy starts/ends in PROXY_REST.
             unsafe {
+                crate::barriers::record_textures(list, &read);
+                list.ResourceBarrier(&[transition(
+                    proxy,
+                    PROXY_REST,
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                )]);
+                pass.dispatch(list, slot, [picture_view, None, None], (proxy, PROXY_FORMAT), &constants, work);
+                list.ResourceBarrier(&[transition(
+                    proxy,
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                    PROXY_REST,
+                )]);
+                crate::barriers::record_textures(list, &unread);
+            }
+        });
+        if enc_ok {
+            // SAFETY: encode list was submitted to `graphics_queue`; resources rest in declared states.
+            let rc = unsafe {
+                amd_ref.process_queue(
+                    host.graphics_queue(),
+                    proxy,
+                    PROXY_REST.0 as u32,
+                    model,
+                    OUTPUT_REST.0 as u32,
+                    work,
+                    amd_guides,
+                    amd_reset,
+                )
+            };
+            result = Some(if rc == 0 { 1 } else { rc as u32 });
+            if rc == 0 {
+                s.run(host, |list| {
+                    let (read, unread) =
+                        crate::barriers::bracket(shown, crate::barriers::ACCESS_SHADER_RESOURCE);
+                    // SAFETY: open list; dlss5nr restored model to OUTPUT_REST.
+                    unsafe {
+                        crate::barriers::record_textures(list, &read);
+                        let read_back = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+                        list.ResourceBarrier(&[
+                            transition(model, OUTPUT_REST, read_back),
+                            transition(resolved, D3D12_RESOURCE_STATE_COMMON, OUTPUT_REST),
+                        ]);
+                        pass.dispatch(
+                            list,
+                            slot + 8,
+                            [picture_view, Some((proxy, PROXY_FORMAT)), Some((model, PROXY_FORMAT))],
+                            (resolved, kind.store),
+                            &Constants { mode: 1, ..constants },
+                            size,
+                        );
+                        list.ResourceBarrier(&[
+                            transition(model, read_back, OUTPUT_REST),
+                            transition(resolved, OUTPUT_REST, D3D12_RESOURCE_STATE_COMMON),
+                        ]);
+                        crate::barriers::record_textures(list, &unread);
+                    }
+                })
+            } else {
+                // Signal our fence behind any partial queue work submitted by `process_queue`.
+                let next_val = s.sent + 1;
+                if unsafe { host.graphics_queue().Signal(&s.fence, next_val) }.is_ok() {
+                    s.sent = next_val;
+                }
+                false
+            }
+        } else {
+            false
+        }
+    } else {
+        s.run(host, |list| {
+            if let Some(t) = sample {
+                t.mark(list, 0);
+            }
+            let (read, unread) =
+                crate::barriers::bracket(shown, crate::barriers::ACCESS_SHADER_RESOURCE);
+            // SAFETY: an open list of ours; the title's picture, bracketed to
+            // where a shader reads it; our textures, at rest before and after.
+            unsafe {
+                crate::barriers::record_textures(list, &read);
+                list.ResourceBarrier(&[transition(
+                    proxy,
+                    PROXY_REST,
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                )]);
                 pass.dispatch(
                     list,
-                    slot + 4,
-                    [Some((proxy, PROXY_FORMAT)), None, None],
-                    (model, PROXY_FORMAT),
-                    &Constants {
-                        mode: 2,
-                        ..constants
-                    },
+                    slot,
+                    [picture_view, None, None],
+                    (proxy, PROXY_FORMAT),
+                    &constants,
                     work,
                 );
+                list.ResourceBarrier(&[transition(
+                    proxy,
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                    PROXY_REST,
+                )]);
             }
-            1
-        };
-        if let Some(t) = sample {
-            t.mark(list, 2);
-        }
-        result = Some(evaluated);
-        let ok = succeeded(evaluated);
-        // SAFETY: as above. NGX's evaluation set state of its own on the
-        // list: the dispatch sets everything it uses again.
-        unsafe {
-            if ok {
-                let read_back = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-                list.ResourceBarrier(&[
-                    transition(model, OUTPUT_REST, read_back),
-                    transition(resolved, D3D12_RESOURCE_STATE_COMMON, OUTPUT_REST),
-                ]);
-                pass.dispatch(
-                    list,
-                    slot + 8,
-                    [
-                        picture_view,
-                        Some((proxy, PROXY_FORMAT)),
-                        Some((model, PROXY_FORMAT)),
-                    ],
-                    (resolved, kind.store),
-                    &Constants {
-                        mode: 1,
-                        ..constants
-                    },
-                    size,
-                );
-                list.ResourceBarrier(&[
-                    transition(model, read_back, OUTPUT_REST),
-                    transition(resolved, OUTPUT_REST, D3D12_RESOURCE_STATE_COMMON),
-                ]);
+            if let Some(t) = sample {
+                t.mark(list, 1);
             }
-            crate::barriers::record_textures(list, &unread);
-        }
-        if let Some(t) = sample {
-            t.mark(list, 3);
-        }
-    });
+            let evaluated = if let (Some((inner, _)), Some(frame_ref)) = (&ngx_inner, &frame) {
+                inner.evaluate(list, |map| set_evaluation(map, frame_ref, &tuning))
+            } else if let Some(amd_ref) = amd_session.as_ref() {
+                // SAFETY: `list` is open; proxy in PROXY_REST, model in OUTPUT_REST, guides in XEFG_INPUT_STATE.
+                let rc = unsafe {
+                    amd_ref.process(
+                        list,
+                        proxy,
+                        PROXY_REST.0 as u32,
+                        model,
+                        OUTPUT_REST.0 as u32,
+                        work,
+                        amd_guides,
+                        amd_reset,
+                    )
+                };
+                if rc == 0 { 1 } else { rc as u32 }
+            } else {
+                // Lightweight bilateral shader fallback (mode = 2): proxy (t0) -> model (u0)
+                // SAFETY: proxy is in PROXY_REST (SRV), model is in OUTPUT_REST (UAV).
+                unsafe {
+                    pass.dispatch(
+                        list,
+                        slot + 4,
+                        [Some((proxy, PROXY_FORMAT)), None, None],
+                        (model, PROXY_FORMAT),
+                        &Constants {
+                            mode: 2,
+                            ..constants
+                        },
+                        work,
+                    );
+                }
+                1
+            };
+            if let Some(t) = sample {
+                t.mark(list, 2);
+            }
+            result = Some(evaluated);
+            let ok = succeeded(evaluated);
+            // SAFETY: as above. NGX / dlss5nr set descriptor heaps/PSO of their own:
+            // `pass.dispatch` binds everything it uses again.
+            unsafe {
+                if ok {
+                    let read_back = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+                    list.ResourceBarrier(&[
+                        transition(model, OUTPUT_REST, read_back),
+                        transition(resolved, D3D12_RESOURCE_STATE_COMMON, OUTPUT_REST),
+                    ]);
+                    pass.dispatch(
+                        list,
+                        slot + 8,
+                        [
+                            picture_view,
+                            Some((proxy, PROXY_FORMAT)),
+                            Some((model, PROXY_FORMAT)),
+                        ],
+                        (resolved, kind.store),
+                        &Constants {
+                            mode: 1,
+                            ..constants
+                        },
+                        size,
+                    );
+                    list.ResourceBarrier(&[
+                        transition(model, read_back, OUTPUT_REST),
+                        transition(resolved, OUTPUT_REST, D3D12_RESOURCE_STATE_COMMON),
+                    ]);
+                }
+                crate::barriers::record_textures(list, &unread);
+            }
+            if let Some(t) = sample {
+                t.mark(list, 3);
+            }
+        })
+    };
+    // In async mode, immediately signal the graphics queue after `s.run` submitted our list
+    // so `dlss5nr`'s worker thread wakes up on the freshly captured slot.
+    if let Some(amd_ref) = amd_session.as_ref()
+        && ran
+        && amd_ref.async_mode
+    {
+        // SAFETY: `s.run` just executed `own.list` on `host.graphics_queue()`.
+        unsafe { amd_ref.present(host.graphics_queue()) };
+    }
+    s.amd = amd_session;
     if ran
         && sample.is_some()
         && let Some(t) = &mut timer
@@ -1569,9 +1833,15 @@ fn evaluate(
             if !SAID.swap(true, Relaxed) {
                 tracing::info!(
                     picture = format_args!("{}x{} format {}", size[0], size[1], format.0),
-                    backend = if use_compute { "Cross-Vendor Compute NR" } else { "NVIDIA NGX / openNR" },
-                    depth = ?frame.as_ref().map(|f| frame_region(f, false)),
-                    motion_vectors = ?frame.as_ref().map(|f| frame_region(f, true)),
+                    backend = if use_ngx {
+                        "NVIDIA NGX / openNR"
+                    } else if use_amd {
+                        if amd_linear { "AMD dlss5nr (Linear)" } else { "AMD dlss5nr (Async)" }
+                    } else {
+                        "Shader Fallback (not DLSS 5)"
+                    },
+                    depth = ?frame.as_ref().map(|f| frame_region(f, false)).or_else(|| amd_guides.map(|g| g.1)),
+                    motion_vectors = ?frame.as_ref().map(|f| frame_region(f, true)).or_else(|| amd_guides.map(|g| g.2)),
                     "DLSS 5 neural rendering: the first frame was evaluated"
                 );
             }
@@ -1586,8 +1856,18 @@ fn evaluate(
                     "DLSS neural rendering: evaluation refused; frame shown as-is"
                 );
             }
-            if !use_compute && (refused == Some(runtime::OUT_OF_DATE) || s.failures >= GIVE_UP_AFTER) {
-                tracing::warn!("DLSS 5 NGX repeated refusal; falling back to Cross-Vendor Compute NR");
+            if use_ngx && (refused == Some(runtime::OUT_OF_DATE) || s.failures >= GIVE_UP_AFTER) {
+                tracing::warn!("DLSS 5 NGX repeated refusal; falling back to lightweight shader filter");
+                amd::set_reason("NGX refused");
+                BACKEND_KIND.store(BACKEND_COMPUTE, Relaxed);
+                s.failures = 0;
+            } else if use_amd && s.failures >= GIVE_UP_AFTER {
+                tracing::warn!("DLSS 5 AMD dlss5nr repeated refusal; falling back to lightweight shader filter");
+                amd::clear_live();
+                if let Some(dead) = s.amd.take() {
+                    s.retire(Box::new(dead));
+                }
+                amd::set_reason("dlss5nr evaluation error");
                 BACKEND_KIND.store(BACKEND_COMPUTE, Relaxed);
                 s.failures = 0;
             } else if s.failures >= GIVE_UP_AFTER {

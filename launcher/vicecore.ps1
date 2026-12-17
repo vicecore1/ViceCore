@@ -1,4 +1,4 @@
-﻿# ViceCore v1.4.0 - PC Runtime Launcher (Full 16:9 Artwork · Cross-Vendor DLSS 5 [F5] · Crisp Overlay · v1.4 Shader & RT Core)
+﻿# ViceCore v1.4.1 - PC Runtime Launcher (Full 16:9 Artwork · Native AMD dlss5nr [F5] · Crisp Overlay · v1.4 Shader & RT Core)
 param(
     [switch]$NoGui,
     [switch]$SmokeTest,
@@ -36,7 +36,7 @@ $LogoPath    = Join-Path $Assets 'gtavi-logo.png'
 $CacheDir    = Join-Path $Root 'cache'
 $DataDir     = Join-Path $Root 'data'
 $LogsDir     = Join-Path $Root 'logs'
-$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.4.0' }
+$Version     = if (Test-Path -LiteralPath "$Root\version.txt") { (Get-Content -LiteralPath "$Root\version.txt" -Raw).Trim() } else { 'v1.4.1' }
 
 $XessUrl          = 'https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip'
 $XessSha          = '88B8A373F30E33F3558A77A93E634F11B8132FC3047EA1A8EDEEAD32B8471990'
@@ -210,6 +210,65 @@ function Convert-RegQword($val) {
     try { return [uint64]$val } catch { return [uint64]0 }
 }
 
+function Get-Dlss5NrStatus {
+    $cands = @(
+        (Join-Path $Bin 'dlss5nr\dlss5nr_runtime.dll'),
+        (Join-Path $ModsToolDir 'dlss5nr\dlss5nr_runtime.dll'),
+        (Join-Path $ModsToolDir 'dlss5-nr-amd-custom\OptiScaler\dlss5nr\dlss5nr_runtime.dll'),
+        (Join-Path $ModsToolDir 'dlss5-nr-amd-custom\dlss5nr\dlss5nr_runtime.dll'),
+        (Join-Path $ModsToolDir 'optiscaler\OptiScaler\dlss5nr\dlss5nr_runtime.dll'),
+        (Join-Path $Root 'dlss5nr\dlss5nr_runtime.dll'),
+        (Join-Path $Root 'OptiScaler\dlss5nr\dlss5nr_runtime.dll')
+    )
+    if ($env:LOCALAPPDATA) { $cands += (Join-Path $env:LOCALAPPDATA 'larp\dlss5nr\dlss5nr_runtime.dll') }
+    $dll = $null
+    foreach ($c in $cands) { if (Test-Path -LiteralPath $c) { $dll = $c; break } }
+    $rtDir = if ($dll) { Split-Path -Parent $dll } else { $null }
+    $missing = ''
+    if ($rtDir) {
+        $req = @('nvngx_dlssnr.dll','zluda\zluda_real.dll','zluda\nvcuda.dll','zluda\nvapi64.dll','zluda\nvngx.dll','kernels\kernels.txt','cache\ComputeCache\zluda2.db')
+        foreach ($r in $req) {
+            if (-not (Test-Path -LiteralPath (Join-Path $rtDir $r))) { $missing = $r; break }
+        }
+    }
+    $hip7Bin = $null
+    $hipChecks = [System.Collections.Generic.List[string]]::new()
+    if ($rtDir) { $hipChecks.Add($rtDir); $hipChecks.Add((Join-Path $rtDir 'zluda')) }
+    if ($env:HIP_PATH) { $hipChecks.Add((Join-Path $env:HIP_PATH 'bin')) }
+    if ($env:SystemRoot) { $hipChecks.Add((Join-Path $env:SystemRoot 'System32')) }
+    $pf = if ($env:ProgramFiles) { $env:ProgramFiles } else { 'C:\Program Files' }
+    foreach ($base in @((Join-Path $pf 'AMD\ROCm'), (Join-Path $pf 'AMD\HIP'))) {
+        if (Test-Path -LiteralPath $base) {
+            $dirs = @(Get-ChildItem -LiteralPath $base -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(\d+)(\.\d+)*$' } | Sort-Object {
+                $parts = $_.Name.Split('.'); [int]$parts[0]*10000 + $(if ($parts.Length -gt 1) { [int]$parts[1]*100 } else { 0 }) + $(if ($parts.Length -gt 2) { [int]$parts[2] } else { 0 })
+            } -Descending)
+            foreach ($d in $dirs) {
+                if ([int]($d.Name.Split('.')[0]) -ge 7) { $hipChecks.Add((Join-Path $d.FullName 'bin')) }
+            }
+        }
+    }
+    foreach ($hb in $hipChecks) {
+        if ($hb -and (Test-Path -LiteralPath (Join-Path $hb 'amdhip64_7.dll'))) { $hip7Bin = $hb; break }
+    }
+    if (-not $hip7Bin) {
+        try {
+            $sp = Get-Command 'amdhip64_7.dll' -ErrorAction SilentlyContinue
+            if ($sp -and $sp.Source) { $hip7Bin = Split-Path -Parent $sp.Source }
+        } catch {}
+    }
+    $nhDll = $null
+    foreach ($nh in @(
+        (Join-Path $Bin 'dlss-nr-amd\dlssnr_on_amd.dll'),
+        (Join-Path $ModsToolDir 'dlss-nr-on-amd\dlssnr_on_amd.dll'),
+        (Join-Path $ModsToolDir 'dlss-nr-amd\dlssnr_on_amd.dll')
+    )) { if (Test-Path -LiteralPath $nh) { $nhDll = $nh; break } }
+    $state = if (-not $dll) { 'missing_runtime' } elseif ($missing) { 'incomplete' } elseif (-not $hip7Bin) { 'missing_hip' } else { 'ready' }
+    [pscustomobject]@{
+        DllPath = $dll; RuntimeDir = $rtDir; Missing = $missing; Hip7Bin = $hip7Bin
+        NeuralHubDll = $nhDll; State = $state; Ready = ($state -eq 'ready')
+    }
+}
+
 function Get-HardwareFast {
     $gpuList = [System.Collections.Generic.List[object]]::new()
     try {
@@ -283,6 +342,7 @@ function Get-HardwareFast {
     $xessSrReady = Test-Path -LiteralPath "$Bin\xess\libxess.dll"
     $xessFgReady = (Test-Path -LiteralPath "$Bin\xess\libxess_fg.dll") -and (Test-Path -LiteralPath "$Bin\xess\libxell.dll")
     $arabicReady = Test-Path -LiteralPath $ArabicPack
+    $dlss5Nr     = Get-Dlss5NrStatus
     $arabicFonts = @(Get-ChildItem -LiteralPath (Join-Path $ArabicDir 'fonts') -Filter 'ar_font_*.bin' -ErrorAction SilentlyContinue).Count
 
     $gpuTier = [double]$(switch -Regex ($name) {
@@ -314,7 +374,7 @@ function Get-HardwareFast {
         Cpu = $cpu; Os = $osVer
         FsrReady = $fsrReady; DlssSrReady = $dlssSrReady; DlssFgReady = $dlssFgReady
         XessSrReady = $xessSrReady; XessFgReady = $xessFgReady
-        ArabicReady = $arabicReady; ArabicFonts = $arabicFonts
+        ArabicReady = $arabicReady; ArabicFonts = $arabicFonts; Dlss5Nr = $dlss5Nr
         Score = $score; TierEn = $tierEn; TierAr = $tierAr
     }
 }
@@ -422,6 +482,10 @@ $LocalizedChoiceSpecs = [ordered]@{
         @{ Key='100%'; Ar='كامل (100%)';      En='Full (100%)' },
         @{ Key='125%'; Ar='قوي (125%)';       En='Strong (125%)' },
         @{ Key='150%'; Ar='أقصى قوة (150%)';  En='Maximum (150%)' }
+    )
+    Dlss5Mode = @(
+        @{ Key='Async';  Ar='غير متزامن (سريع وموصى به)'; En='Async (Fast, Recommended)' },
+        @{ Key='Linear'; Ar='متزامن (كل إطار — أثقل)';     En='Linear (Every Frame, Slower)' }
     )
     DlssgSm86 = @(
         @{ Key='Off'; Ar='إيقاف';                      En='Off' },
@@ -549,6 +613,7 @@ function Get-OptimalDefaults($hw) {
         Dlss5              = 'Off'
         Dlss5Style         = 'Photoreal'
         Dlss5Strength      = '85%'
+        Dlss5Mode          = 'Async'
         DlssgSm86          = 'Off'
         OptiScaler         = 'Off'
         AntiLag            = 'Auto'
@@ -681,7 +746,7 @@ function Measure-VramFit($hw, $s) {
         default         { 0.05 }
     }
     $fgGB     = if ($s.FrameGen -match '4x') { 0.75 } elseif ($s.FrameGen -match '3x') { 0.60 } elseif ($s.FrameGen -ne 'Off') { 0.45 } else { 0.0 }
-    $nrGB     = if ($s.Dlss5 -ne 'Off') { if ($hw.Vendor -eq 'NVIDIA') { 0.80 } else { 0.25 } } else { 0.0 }
+    $nrGB     = if ($s.Dlss5 -ne 'Off') { if ($hw.Vendor -eq 'NVIDIA' -or ($hw.Dlss5Nr -and $hw.Dlss5Nr.Ready)) { 0.85 } else { 0.25 } } else { 0.0 }
     $upGB     = switch ($s.UpscaleQuality) {
         'Native (100%)'       { 0.45 }
         'Ultra Quality (77%)' { 0.30 }
@@ -798,6 +863,10 @@ function Install-ModFromArchiveOrFile([string]$srcFile, [string]$modId, [string]
 function Download-AndInstallCatalogMod($mod, [bool]$isAr = $false) {
     if (-not $mod) { return [pscustomobject]@{ Ok = $false; Msg = $(if ($isAr) { 'لم يتم اختيار مود.' } else { 'No mod selected.' }) } }
     $dispName = if ($isAr -and $mod.name_ar) { [string]$mod.name_ar } elseif ($mod.name_en) { [string]$mod.name_en } else { [string]$mod.name }
+    if ($mod.PSObject.Properties['manual_only'] -and [bool]$mod.manual_only) {
+        $mTxt = if ($isAr) { "يُنزَّل هذا المكوّن مباشرة من صفحة مطوّره الرسمية — جارٍ فتح الصفحة..." } else { "Download $dispName directly from its official release page — opening..." }
+        return [pscustomobject]@{ Ok = $false; OpenPage = $true; Msg = $mTxt }
+    }
     $url = [string]$mod.download_url; $fname = [string]$mod.asset_name
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $ProgressPreference = 'SilentlyContinue'
@@ -1000,6 +1069,19 @@ function Get-Launch($hw, $s) {
     }
     $game['neural_rendering_style'] = ([string]$s.Dlss5Style).ToLower()
     $game['neural_rendering_intensity'] = [string]$s.Dlss5Strength
+    if ($s.Dlss5 -ne 'Off' -and $hw.Vendor -eq 'AMD') {
+        $stNr = Get-Dlss5NrStatus
+        $hw.Dlss5Nr = $stNr
+        if ($stNr.DllPath) {
+            $e.LARP_DLSS5NR_DLL            = $stNr.DllPath
+            $e.LARP_DLSS5NR_ASYNC          = if ($s.Dlss5Mode -eq 'Linear') { '0' } else { '1' }
+            $e.DLSS5NR_ARCH_NEURAL         = '0x1B0'
+            $e.ZLUDA_NVAPI_GPU_ARCH_NEURAL = '0x1B0'
+        } elseif ($stNr.NeuralHubDll) {
+            $e.LARP_DLSS_NR_AMD     = '1'
+            $e.LARP_DLSS_NR_AMD_DLL = $stNr.NeuralHubDll
+        }
+    }
 
     if ($s.DlssgSm86 -eq 'On' -and $hw.Vendor -eq 'NVIDIA' -and $s.OptiScaler -ne 'On') {
         $e.LARP_DLSSG_SM86 = '1'
@@ -1045,7 +1127,7 @@ function Get-Launch($hw, $s) {
     if ($hw.Gen -eq 'RDNA2') { $e.LARP_HEAP_FIRST_LANE = '1'; $e.LARP_MESH_COUNTS = 'exact' }
     if ($s.Overlay -eq 'On') { $e.LARP_PERF_OVERLAY = '1' }
 
-    # Core v1.4.0 Engine Settings (runtime-only toggles)
+    # Core v1.4.1 Engine Settings (runtime-only toggles)
     # Full Pre-Compile (default): finishes ALL pipelines at the menu before entering gameplay (0 queued in game, rock-solid 1% lows).
     if ($s.PipelineHold -eq 'Fast') {
         $e.LARP_PIPELINE_HOLD = 'drawn'; $e.LARP_KEEP_DRAWN = '1'; $e.LARP_PIPELINE_WAIT_MS = '4'
@@ -1105,7 +1187,7 @@ function Set-GameSettingsIni($game) {
     if (-not $script:TitleId) { return $null }
     $dir = Join-Path $DataDir $script:TitleId; $file = Join-Path $dir 'settings.ini'
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $picKeys = @('language','resolution','frame_rate','upscaler','upscaler_mode','upscaler_sharpening','exposure','borderless','frame_generation','frame_generator','neural_rendering','neural_rendering_scale','antilag2','reflex','taa','motion_blur','texture_detail','scaling_mode')
+    $picKeys = @('language','resolution','frame_rate','upscaler','upscaler_mode','upscaler_sharpening','exposure','borderless','frame_generation','frame_generator','neural_rendering','neural_rendering_scale','neural_rendering_style','neural_rendering_intensity','neural_rendering_structure','neural_rendering_tone','neural_rendering_skin','antilag2','reflex','taa','motion_blur','texture_detail','scaling_mode')
     $sections = [ordered]@{ picture = [ordered]@{}; untested = [ordered]@{} }; $cur = 'untested'
     if (Test-Path -LiteralPath $file) {
         foreach ($line in ([IO.File]::ReadAllLines($file))) {
@@ -1255,10 +1337,14 @@ function Start-Game($s, $hw) {
 
     Ensure-ModsDirs; New-Item -ItemType Directory -Force $CacheDir, $DataDir, $LogsDir | Out-Null
     [void](Set-GameSettingsIni $l.Game)
-    Get-ChildItem env: | Where-Object Name -match '^(LARP|JAXE|VICTORY)_' | ForEach-Object { Remove-Item "env:$($_.Name)" }
+    Get-ChildItem env: | Where-Object Name -match '^(LARP|JAXE|VICTORY|DLSS5NR)_|ZLUDA_NVAPI_GPU_ARCH_NEURAL' | ForEach-Object { Remove-Item "env:$($_.Name)" }
     $env:LARP_GAME_DIR = $s.GameDir; $env:LARP_CACHE_DIR = $CacheDir; $env:LARP_DATA_DIR = $DataDir
     $env:LARP_FSR_PATH = Join-Path $Bin 'fsr'; $env:LARP_XESS_PATH = Join-Path $Bin 'xess'; $env:LARP_DLSS_PATH = Join-Path $Bin 'dlss'
     foreach ($k in $l.Env.Keys) { Set-Item "env:$k" ([string]$l.Env[$k]) }
+    if ($hw.Vendor -eq 'AMD' -and $hw.Dlss5Nr -and $hw.Dlss5Nr.Hip7Bin) {
+        $hb = [string]$hw.Dlss5Nr.Hip7Bin
+        if (($env:PATH -split ';') -notcontains $hb) { $env:PATH = "$hb;$env:PATH" }
+    }
 
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; $log = Join-Path $LogsDir "run-$stamp.log"
     @("version=$Version", "$($hw.Cpu) | $($hw.Cores)C/$($hw.Threads)T | $($hw.RamGB) GB RAM | $($hw.Gpu) ($($hw.Vendor)/$($hw.Gen)) $($hw.VramGB) GB", $l.SummaryEn, "command: $($l.Cmd -join ' ')") +
@@ -1701,7 +1787,7 @@ try {
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock x:Name="TxtBrand" Text="VICECORE" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="23" FontWeight="Black" FontStyle="Italic" Foreground="#F4F6FA" LineHeight="24"/>
                   <Border HorizontalAlignment="Left" Background="{StaticResource ViceSunset}" CornerRadius="4" Padding="7,1.5" Margin="0,4,0,0">
-                    <TextBlock x:Name="TxtVersionPill" Text="v1.4.0" FontSize="10" FontWeight="Black" Foreground="#140B10"/>
+                    <TextBlock x:Name="TxtVersionPill" Text="v1.4.1" FontSize="10" FontWeight="Black" Foreground="#140B10"/>
                   </Border>
                 </StackPanel>
               </StackPanel>
@@ -2205,6 +2291,12 @@ try {
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
                               <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlss5Strength" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlss5Strength" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
                               <ComboBox x:Name="CbDlss5Strength" Grid.Column="1"/>
+                            </Grid>
+                          </Border>
+                          <Border BorderBrush="#242836" BorderThickness="0,1,0,0" Padding="0,12">
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="248"/></Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,18,0"><TextBlock x:Name="LblDlss5Mode" FontSize="13" FontWeight="SemiBold" Foreground="#F4F6FA"/><TextBlock x:Name="DescDlss5Mode" FontSize="11.4" Foreground="#7E879B" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+                              <ComboBox x:Name="CbDlss5Mode" Grid.Column="1"/>
                             </Grid>
                           </Border>
                         </StackPanel>
@@ -3081,10 +3173,25 @@ try {
             (Ctrl 'LblQuickDisplay').Text      = 'الدقة ومحرك رفع الدقة'
             (Ctrl 'HintQuickDisplay').Text     = 'اختر دقة الشاشة وتقنية رفع الدقة المناسبة لبطاقتك.'
             (Ctrl 'LblQuickFg').Text           = 'توليد الإطارات وخيارات سريعة'
+            $stNrUi = Get-Dlss5NrStatus; $hw.Dlss5Nr = $stNrUi
             (Ctrl 'LblQuickDlss5').Text        = 'التصيير العصبي DLSS 5'
-            (Ctrl 'BadgeQuickDlss5Key').Text   = 'مفتاح F5 · AMD و NVIDIA'
-            (Ctrl 'HintQuickDlss5').Text       = 'ملاحظة: اضغط مفتاح F5 داخل اللعبة لفتح إعدادات DLSS 5 وتعديل القوة والنمط مباشرة — يعمل على AMD و NVIDIA.'
-            (Ctrl 'BadgeSetDlss5Key').Text     = 'مفتاح F5 · AMD و NVIDIA'
+            if ($hw.Vendor -eq 'AMD') {
+                switch ($stNrUi.State) {
+                    'ready'           { $bTxt = 'F5 · AMD جاهز (حقيقي)'; $hTxt = 'محرك DLSS 5 الحقيقي (dlss5nr) مع AMD HIP SDK 7.x جاهزان. اضغط F5 داخل اللعبة لتعديل النمط والقوة مباشرة.' }
+                    'missing_hip'     { $bTxt = 'F5 · ينقص HIP SDK 7.x'; $hTxt = 'ملفات dlss5nr مثبّتة، لكن ينقص AMD HIP SDK 7.x (amdhip64_7.dll) على الجهاز — بدونه يعمل فلتر بديل خفيف فقط.' }
+                    'incomplete'      { $bTxt = 'F5 · ملفات ناقصة'; $hTxt = "مجلد dlss5nr ناقص ($($stNrUi.Missing)) — أعد استخراجه من تبويب المودات. بدونه يعمل فلتر بديل خفيف فقط." }
+                    default           { $bTxt = 'F5 · فلتر بديل (بدون dlss5nr)'; $hTxt = 'لتشغيل DLSS 5 الحقيقي على AMD: ضع حزمة dlss5nr في mods\tools\dlss5nr وثبّت AMD HIP SDK 7.x (انظر تبويب المودات). بدونه يعمل فلتر خفيف فقط.' }
+                }
+            } elseif ($hw.Vendor -eq 'NVIDIA') {
+                $bTxt = 'F5 · NVIDIA NGX'
+                $hTxt = 'يستخدم NVIDIA NGX / openNR على بطاقات RTX عند توفّر الملفات، وإلا يعمل فلتر بديل خفيف. اضغط F5 داخل اللعبة للتعديل.'
+            } else {
+                $bTxt = 'F5 · فلتر بديل خفيف'
+                $hTxt = 'لا يتوفر محرك DLSS 5 أصلي لهذه البطاقة — يعمل فلتر تحسين خفيف عبر F5 (ليس DLSS 5 الحقيقي).'
+            }
+            (Ctrl 'BadgeQuickDlss5Key').Text   = $bTxt
+            (Ctrl 'HintQuickDlss5').Text       = $hTxt
+            (Ctrl 'BadgeSetDlss5Key').Text     = $bTxt
             (Ctrl 'ChkArabicMod').Content      = 'تعريب اللعبة المدمج'
             (Ctrl 'ChkOverlay').Content        = 'عداد الإطارات'
             (Ctrl 'ChkSkipIntro').Content      = 'تخطي المقدمة'
@@ -3102,7 +3209,7 @@ try {
             # 9 Category Section Headers (Arabic — ZERO A-Z letters!)
             (Ctrl 'CatTitleDisplay1').Text = 'الشاشة ودقة العرض';          (Ctrl 'CatSubDisplay1').Text = 'الدقة، نمط النافذة وسقف الإطارات';        (Ctrl 'CatCntDisplay1').Text = '3 خيارات'
             (Ctrl 'CatTitleDisplay2').Text = 'التزامن والسلاسة والعداد';    (Ctrl 'CatSubDisplay2').Text = 'توقيت الإطارات ومنع التمزق والشريط';     (Ctrl 'CatCntDisplay2').Text = '5 خيارات'
-            (Ctrl 'CatTitleUpscale1').Text = 'رفع الدقة و DLSS 5 والإطارات';  (Ctrl 'CatSubUpscale1').Text = 'محرك الترقية ومضاعفة السلاسة و DLSS 5 (مفتاح F5)'; (Ctrl 'CatCntUpscale1').Text = '8 خيارات'
+            (Ctrl 'CatTitleUpscale1').Text = 'رفع الدقة و DLSS 5 والإطارات';  (Ctrl 'CatSubUpscale1').Text = 'محرك الترقية ومضاعفة السلاسة و DLSS 5 (مفتاح F5)'; (Ctrl 'CatCntUpscale1').Text = '9 خيارات'
             (Ctrl 'CatTitleUpscale2').Text = 'جسور ونماذج الترقية المتقدمة'; (Ctrl 'CatSubUpscale2').Text = 'خيارات اختيارية للجسور الخارجية';                  (Ctrl 'CatCntUpscale2').Text = '3 خيارات'
             (Ctrl 'CatTitleQuality').Text  = 'جودة الرسوميات والعالم';      (Ctrl 'CatSubQuality').Text  = 'الإضاءة والخامات والمؤثرات والطقس';      (Ctrl 'CatCntQuality').Text  = '7 خيارات'
             (Ctrl 'CatTitleArabic').Text   = 'التعريب ولغة اللعبة';         (Ctrl 'CatSubArabic').Text   = 'حزمة التعريب المدمجة واختيار الخط';       (Ctrl 'CatCntArabic').Text   = '3 خيارات'
@@ -3126,9 +3233,10 @@ try {
             (Ctrl 'LblLat').Text         = 'تقليل تأخير الاستجابة';     (Ctrl 'DescLat').Text         = 'تلقائي يفعّل تقليل التأخير الآمن والمناسب لنوع بطاقتك.'
             (Ctrl 'LblSharp').Text       = 'حدة ووضوح الصورة';          (Ctrl 'DescSharp').Text       = 'يعزّز تفاصيل الخامات والحواف بعد رفع الدقة.'
             (Ctrl 'LblDlssPreset').Text  = 'نموذج ترقية إنفيديا';       (Ctrl 'DescDlssPreset').Text  = 'يحدّد نموذج الذكاء الاصطناعي لبطاقات إنفيديا. اتركه تلقائياً إن لم تكن متأكداً.'
-            (Ctrl 'LblDlss5').Text         = 'التصيير العصبي DLSS 5';    (Ctrl 'DescDlss5').Text         = 'يعمل على بطاقات AMD و NVIDIA. ملاحظة: اضغط مفتاح F5 داخل اللعبة لفتح إعداداته وتعديلها مباشرةً.'
+            (Ctrl 'LblDlss5').Text         = 'التصيير العصبي DLSS 5';    (Ctrl 'DescDlss5').Text         = 'يستخدم NGX على بطاقات RTX، أو مكتبة dlss5nr_runtime.dll مع HIP SDK 7.x على AMD؛ وعند غيابهما يعمل فلتر بديل خفيف فقط. (مفتاح F5)'
             (Ctrl 'LblDlss5Style').Text    = 'نمط DLSS 5 البصري';       (Ctrl 'DescDlss5Style').Text    = 'اختر طابع الصورة (واقعي، سينمائي، طبيعي أو حيوي) — قابل للتعديل الفوري عبر F5.'
             (Ctrl 'LblDlss5Strength').Text = 'قوة تأثير DLSS 5';        (Ctrl 'DescDlss5Strength').Text = 'يحدّد شدة التحسين البصري وتفاصيل الخامات — قابل للتعديل الفوري داخل اللعبة عبر F5.'
+            (Ctrl 'LblDlss5Mode').Text     = 'وضع تشغيل AMD dlss5nr';   (Ctrl 'DescDlss5Mode').Text     = 'غير متزامن يحافظ على سلاسة الإطارات (موصى به لبطاقات RDNA2/RX 6700 XT)؛ متزامن يعالج كل إطار مباشرةً لكنه أثقل.'
             (Ctrl 'LblDlssgSm86').Text   = 'مضاعفة إطارات الجيل 20 و30'; (Ctrl 'DescDlssgSm86').Text   = 'جسر اختياري لتشغيل مضاعفة الإطارات على بطاقات إنفيديا الأقدم.'
             (Ctrl 'LblOptiScaler').Text  = 'جسر ترقية وتوليد الإطارات'; (Ctrl 'DescOptiScaler').Text  = 'يحمّل أداة الجسر تلقائياً من مجلد الأدوات قبل بدء الرسوميات.'
 
@@ -3216,10 +3324,25 @@ try {
             (Ctrl 'LblQuickDisplay').Text      = 'Resolution & Upscaler'
             (Ctrl 'HintQuickDisplay').Text     = 'Output resolution, upscaling engine, and internal quality mode.'
             (Ctrl 'LblQuickFg').Text           = 'Frame generation & quick options'
+            $stNrUi = Get-Dlss5NrStatus; $hw.Dlss5Nr = $stNrUi
             (Ctrl 'LblQuickDlss5').Text        = 'DLSS 5 Neural Rendering'
-            (Ctrl 'BadgeQuickDlss5Key').Text   = 'F5 · AMD & NVIDIA'
-            (Ctrl 'HintQuickDlss5').Text       = 'Hotkey note: Press F5 in-game to open & tune DLSS 5 settings live (strength, style, detail) — works on AMD & NVIDIA.'
-            (Ctrl 'BadgeSetDlss5Key').Text     = 'F5 · AMD & NVIDIA'
+            if ($hw.Vendor -eq 'AMD') {
+                switch ($stNrUi.State) {
+                    'ready'           { $bTxt = 'F5 · AMD Ready (dlss5nr)'; $hTxt = 'Real DLSS 5 (dlss5nr) + AMD HIP SDK 7.x are ready. Press F5 in-game to tune style & strength live.' }
+                    'missing_hip'     { $bTxt = 'F5 · Need HIP SDK 7.x'; $hTxt = 'dlss5nr runtime found, but AMD HIP SDK 7.x (amdhip64_7.dll) is missing — without it only a lightweight shader fallback runs.' }
+                    'incomplete'      { $bTxt = 'F5 · Incomplete Runtime'; $hTxt = "dlss5nr folder is missing $($stNrUi.Missing) — re-extract from the Mods tab. Otherwise only a shader fallback runs." }
+                    default           { $bTxt = 'F5 · Fallback (No dlss5nr)'; $hTxt = 'For real DLSS 5 on AMD: place dlss5nr in mods\tools\dlss5nr and install AMD HIP SDK 7.x (see Mods tab). Otherwise shader fallback runs.' }
+                }
+            } elseif ($hw.Vendor -eq 'NVIDIA') {
+                $bTxt = 'F5 · NVIDIA NGX'
+                $hTxt = 'Uses NVIDIA NGX / openNR on RTX when installed, otherwise a lightweight shader fallback. Press F5 in-game to tune live.'
+            } else {
+                $bTxt = 'F5 · Shader Fallback'
+                $hTxt = 'No native DLSS 5 runtime on this GPU — runs a lightweight bilateral shader filter via F5 (not real DLSS 5).'
+            }
+            (Ctrl 'BadgeQuickDlss5Key').Text   = $bTxt
+            (Ctrl 'HintQuickDlss5').Text       = $hTxt
+            (Ctrl 'BadgeSetDlss5Key').Text     = $bTxt
             (Ctrl 'ChkArabicMod').Content      = 'Arabic Localization'
             (Ctrl 'ChkOverlay').Content        = 'FPS Counter'
             (Ctrl 'ChkSkipIntro').Content      = 'Skip Intro'
@@ -3236,7 +3359,7 @@ try {
             # 9 Category Section Headers (English)
             (Ctrl 'CatTitleDisplay1').Text = 'Screen & Output';                (Ctrl 'CatSubDisplay1').Text = 'Resolution, window mode & framerate limit';  (Ctrl 'CatCntDisplay1').Text = '3 options'
             (Ctrl 'CatTitleDisplay2').Text = 'Sync, Pacing & Overlay';         (Ctrl 'CatSubDisplay2').Text = 'VSync, frame pacing & performance HUD';       (Ctrl 'CatCntDisplay2').Text = '5 options'
-            (Ctrl 'CatTitleUpscale1').Text = 'Upscaling, Frame Gen & DLSS 5';  (Ctrl 'CatSubUpscale1').Text = 'FSR / DLSS / XeSS, Frame Gen & DLSS 5 (F5)'; (Ctrl 'CatCntUpscale1').Text = '8 options'
+            (Ctrl 'CatTitleUpscale1').Text = 'Upscaling, Frame Gen & DLSS 5';  (Ctrl 'CatSubUpscale1').Text = 'FSR / DLSS / XeSS, Frame Gen & DLSS 5 (F5)'; (Ctrl 'CatCntUpscale1').Text = '9 options'
             (Ctrl 'CatTitleUpscale2').Text = 'Optional External Bridges';      (Ctrl 'CatSubUpscale2').Text = 'DLSS preset, dlssg_for_sm86 & OptiScaler';   (Ctrl 'CatCntUpscale2').Text = '3 options'
             (Ctrl 'CatTitleQuality').Text  = 'Graphics & World Quality';       (Ctrl 'CatSubQuality').Text  = 'Console profile, RT, textures & effects';     (Ctrl 'CatCntQuality').Text  = '7 options'
             (Ctrl 'CatTitleArabic').Text   = 'Arabic Localization & Language'; (Ctrl 'CatSubArabic').Text   = 'Built-in Arabic translation & font atlas';    (Ctrl 'CatCntArabic').Text   = '3 options'
@@ -3259,9 +3382,10 @@ try {
             (Ctrl 'LblLat').Text         = 'Low Latency';               (Ctrl 'DescLat').Text         = 'Auto enables safe GPU latency reduction (Anti-Lag 2 or NVIDIA Reflex).'
             (Ctrl 'LblSharp').Text       = 'Image Sharpening';          (Ctrl 'DescSharp').Text       = 'Sharpens fine texture edges after upscaling.'
             (Ctrl 'LblDlssPreset').Text  = 'DLSS Model Preset';         (Ctrl 'DescDlssPreset').Text  = 'Selects NVIDIA DLSS neural model (K is lighter on older RTX 20/30 cards).'
-            (Ctrl 'LblDlss5').Text         = 'DLSS 5 Neural Rendering';   (Ctrl 'DescDlss5').Text         = 'Works on both AMD & NVIDIA GPUs (NGX/openNR on RTX, Compute NR on AMD/Intel). Note: Press F5 in-game for live settings.'
+            (Ctrl 'LblDlss5').Text         = 'DLSS 5 Neural Rendering';   (Ctrl 'DescDlss5').Text         = 'Uses NVIDIA NGX/openNR on RTX, optional local dlss5nr_runtime.dll + HIP SDK 7.x on AMD, or a lightweight shader fallback (honestly labeled) when absent. Press F5 in-game.'
             (Ctrl 'LblDlss5Style').Text    = 'DLSS 5 Style Preset';       (Ctrl 'DescDlss5Style').Text    = 'Visual tone profile (Natural, Photoreal, Cinematic, or Vivid) — editable live via F5.'
             (Ctrl 'LblDlss5Strength').Text = 'DLSS 5 Strength';           (Ctrl 'DescDlss5Strength').Text = 'Overall neural enhancement strength (25%–150%) — editable live in-game via F5.'
+            (Ctrl 'LblDlss5Mode').Text     = 'AMD dlss5nr Mode';          (Ctrl 'DescDlss5Mode').Text     = 'Async keeps gameplay FPS responsive via motion reprojection (recommended on RDNA2 / RX 6700 XT); Linear runs every frame synchronously.'
             (Ctrl 'LblDlssgSm86').Text   = 'dlssg_for_sm86 (RTX 20/30)';(Ctrl 'DescDlssgSm86').Text   = 'Optional pre-D3D12 bridge enabling DLSS Frame Gen on RTX 20/30 GPUs.'
             (Ctrl 'LblOptiScaler').Text  = 'OptiScaler Bridge';         (Ctrl 'DescOptiScaler').Text  = 'Loads OptiScaler automatically before D3D12 init from mods\\tools\\optiscaler.'
 
@@ -3531,7 +3655,7 @@ try {
         $s.Resolution    = if ($hw.VramGB -gt 0 -and $hw.VramGB -le 8) { '1080p' } else { '1440p' }
         $s.TextureDetail = if ($hw.VramGB -eq 0 -or $hw.VramGB -ge 12) { 'Full' } else { 'Medium' }
         $s.Upscaler      = 'Auto (Best for GPU)'; $s.FrameRate = 'Uncapped'; $s.MotionBlur = 'Off'; $s.DepthOfField = 'Off'
-        $s.AntiLag = 'Auto'; $s.Dlss5 = 'Off'; $s.DlssgSm86 = 'Off'; $s.OptiScaler = 'Off'
+        $s.AntiLag = 'Auto'; $s.Dlss5 = 'Off'; $s.Dlss5Mode = 'Async'; $s.DlssgSm86 = 'Off'; $s.OptiScaler = 'Off'
         if ($id -eq '1') {
             $s.UpscaleQuality = 'Balanced (58%)'; $s.RenderProfile = 'Smart RT + VRS'; $s.Sharpening = '0.5'; $s.FrameGen = 'Off'
         } elseif ($id -eq 'perf') {

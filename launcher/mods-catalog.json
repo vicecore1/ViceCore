@@ -1,5 +1,5 @@
 {
-    "updated": "2026-12-16",
+    "updated": "2026-12-17",
     "source": "PortWatch VI Live Sync",
     "mods": [
         {
@@ -41,6 +41,48 @@
             "desc_en": "Universal graphics bridge that swaps and combines DLSS, FSR, and XeSS upscaling & Frame Generation across AMD, NVIDIA, and Intel GPUs with an Insert overlay.",
             "how_ar": "ثبّته هنا ثم فعّل خيار جسر الترقية في الإعدادات — يعمل بمفتاحه الأصلي (Insert) داخل اللعبة دون أي تعديل على ملفاته.",
             "how_en": "Install here and enable OptiScaler Bridge in Settings — uses its original native Insert hotkey unmodified."
+        },
+        {
+            "id": "dlss5-nr-amd-custom",
+            "name": "dlss5-nr-amd-custom (AMD RDNA2/3/4 DLSS 5)",
+            "name_ar": "محرك التصيير العصبي لبطاقات إيه إم دي (ريد ديوك)",
+            "name_en": "dlss5-nr-amd-custom (AMD RDNA2/3/4 DLSS 5)",
+            "category": "graphics",
+            "compat": "standalone",
+            "manual_only": true,
+            "repo": "RedDukeDev/dlss5-nr-amd-custom",
+            "license": "MIT / GPL-3.0",
+            "tag": "1.4.1",
+            "asset_name": "",
+            "download_url": "",
+            "release_url": "https://github.com/RedDukeDev/dlss5-nr-amd-custom/releases/tag/1.4.1",
+            "type_ar": "تصيير عصبي لبطاقات AMD",
+            "type_en": "AMD DLSS 5 Runtime",
+            "desc_ar": "يشغّل شبكة التصيير العصبي الحقيقية على بطاقات AMD RX 6000 / 7000 / 9000 عبر مكتبة dlss5nr_runtime.dll وكاش مسبق الترجمة مع وضع غير متزامن يحافظ على سلاسة الإطارات. يتطلب تثبيت AMD HIP SDK 7.x.",
+            "desc_en": "Runs real DLSS 5 Neural Rendering on AMD RX 6000 (RDNA2), 7000 (RDNA3), and 9000 (RDNA4) GPUs via a native dlss5nr_runtime.dll C API, pre-built translation cache, and Asynchronous Mode. Requires AMD HIP SDK 7.x (amdhip64_7.dll).",
+            "how_ar": "يفتح صفحة الإصدار الرسمية للتنزيل اليدوي. استخرج مجلد OptiScaler\\dlss5nr وضعه داخل mods\\tools\\dlss5nr\\ ثم ثبّت AMD HIP SDK 7.x وفعّل DLSS 5 من الواجهة (أو F5 داخل اللعبة).",
+            "how_en": "Opens the official GitHub release page for manual download. Extract its OptiScaler\\dlss5nr folder into mods\\tools\\dlss5nr\\, install AMD HIP SDK 7.x, then enable DLSS 5 (F5 in-game)."
+        },
+        {
+            "id": "dlss-nr-on-amd",
+            "name": "NeuralHub / DLSS-NR-on-AMD (RDNA2/3/4)",
+            "name_ar": "نيورال هب للتصيير العصبي على AMD",
+            "name_en": "NeuralHub / DLSS-NR-on-AMD (RDNA2/3/4)",
+            "category": "graphics",
+            "compat": "standalone",
+            "manual_only": true,
+            "repo": "danielblnc/DLSS-NR-on-AMD",
+            "license": "Custom",
+            "tag": "v0.9.0",
+            "asset_name": "",
+            "download_url": "",
+            "release_url": "https://github.com/danielblnc/DLSS-NR-on-AMD/releases/tag/v0.9.0",
+            "type_ar": "مثبّت تصيير عصبي بديل",
+            "type_en": "Alternative AMD DLSS 5",
+            "desc_ar": "مثبّت بديل يدعم RX 6000 / 7000 / 9000 بوضع فائق السرعة وخالٍ تماماً من ملفات NVIDIA (تستورد ملف nvngx_dlssnr.dll بنفسك). يتطلب AMD HIP SDK 7.2.",
+            "desc_en": "Alternative installer supporting AMD RX 6000/7000/9000 with Superfast mode and zero bundled NVIDIA binaries (import your own nvngx_dlssnr.dll). Requires AMD HIP SDK 7.2.",
+            "how_ar": "يفتح صفحة الإصدار الرسمية. على بطاقة RX 6700 XT أضف [Compute] ثم Backend=HIP داخل %LOCALAPPDATA%\\Danielblnc\\NeuralHub\\settings.ini لتفادي التوقف في أول إطار.",
+            "how_en": "Opens the official release page. On RX 6700 XT, add [Compute] and Backend=HIP to %LOCALAPPDATA%\\Danielblnc\\NeuralHub\\settings.ini to prevent a first-frame crash."
         },
         {
             "id": "kerosene",

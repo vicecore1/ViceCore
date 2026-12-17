@@ -5,6 +5,8 @@
 *.log
 *.zip
 *.7z
+*.db
+*.hsaco
 vicecore.ini
 jaxe.ini
 cache/

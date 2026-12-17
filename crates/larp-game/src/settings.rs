@@ -387,7 +387,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "neural_rendering",
         page: Page::Picture,
         label: "DLSS 5 Neural Rendering",
-        about: "Cross-vendor DLSS 5 Neural Rendering (press F5 in game for live settings). Uses NVIDIA NGX/openNR on RTX when installed, or built-in D3D12 Compute NR on AMD Radeon, Intel Arc & any DX12 GPU.",
+        about: "DLSS 5 Neural Rendering (press F5 in game for live settings). Uses NVIDIA NGX/openNR on RTX, optional local dlss5nr_runtime.dll + HIP SDK 7.x on AMD, or a lightweight shader fallback (labeled honestly as not DLSS 5) when absent.",
         target: Target::NeuralRendering,
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,

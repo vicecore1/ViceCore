@@ -13,10 +13,12 @@ ViceCore is built on open-source software and redistributable SDK components. Al
 5. **AMD FidelityFX SDK (`bin\fsr\`)**
    - Publisher: Advanced Micro Devices, Inc. — MIT License (`AMD-FidelityFX-SDK-LICENSE.md`).
 6. **NVIDIA DLSS & Streamline Runtime (`bin\dlss\`)**
-   - Publisher: NVIDIA Corporation (`LICENSE.txt`).
+   - Publisher: NVIDIA Corporation (`LICENSE.txt`). Note: `nvngx_dlssnr.dll` (DLSS 5 Neural Rendering) is **NOT** bundled.
 7. **Intel XeSS 2 & XeLL SDK (`bin\xess\`)**
    - Publisher: Intel Corporation — Intel XeSS SDK License.
-8. **Native In-Game Arabic Localization Pack (`arabic\`)**
+8. **Optional AMD DLSS 5 Runtime Interface (`RedDukeDev/dlss5-nr-amd-custom`, `dlss5nr.h`)**
+   - License: MIT License (interface/runtime); **not** bundled or redistributed — dynamically loaded when supplied locally by the user.
+9. **Native In-Game Arabic Localization Pack (`arabic\`)**
    - Community Arabic translation pack + bundled Arabic font atlases (IBM Plex Sans Arabic — SIL OFL 1.1, Thmanyah Sans/Serif, Tahoma).
-9. **Community Mods Catalog (`mods-catalog.json`)**
-   - Curated metadata referencing official GitHub Releases. No third-party user mods are pre-installed; users download mods directly from each author's repository.
+10. **Community Mods Catalog (`mods-catalog.json`)**
+    - Curated metadata referencing official GitHub Releases. No third-party user mods are pre-installed; users download mods directly from each author's repository.

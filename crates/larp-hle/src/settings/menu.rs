@@ -1080,8 +1080,8 @@ fn show(s: &State) {
     let sub = match (page, is_ar) {
         (DISPLAY_PAGE, true) => "إعدادات العرض والأداء القابلة للتعديل الفوري فقط",
         (DISPLAY_PAGE, false) => "Live-editable Display, Upscaler & Frame Gen settings for your GPU",
-        (DLSS5_PAGE, true) => "إعدادات DLSS 5 المباشرة (مفتاح F5) — يعمل على AMD و NVIDIA",
-        (DLSS5_PAGE, false) => "DLSS 5 Neural Rendering live controls (F5 hotkey) — works on AMD & NVIDIA",
+        (DLSS5_PAGE, true) => "إعدادات DLSS 5 المباشرة (F5) — NGX على RTX أو dlss5nr على AMD (مع بديل فلتر خفيف)",
+        (DLSS5_PAGE, false) => "DLSS 5 Neural Rendering (F5) — RTX NGX, AMD dlss5nr, or shader fallback",
         (_, true) => "أهم إعدادات الرسوميات وتتبع الأشعة القابلة للتعديل الفوري",
         (_, false) => "Curated high-impact Graphics & Ray Tracing controls (live editable)",
     };
